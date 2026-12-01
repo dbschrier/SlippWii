@@ -36,7 +36,7 @@ extern s32 top_fd;
 char *getMainDrivePath(const char *path);
 char *getSecondaryDrivePath(const char *path);
 
-#define REQUEST_MOST 128
+#define REQUEST_MOST 80	/* (the longest request: 7 bytes and a 63-byte name) */
 
 static int fs_server = -1, fs_client = -1, fs_retries;
 static struct sockaddr_in fs_addr ALIGNED(32) = {

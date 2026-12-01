@@ -7,7 +7,7 @@
 #define REPLAY_MSG_BUF_SIZE MAX_TX_SIZE + 500 // Max transfer size plus some for other data
 // (SlippWii: room for the longest nickname, 31 bytes: the handshake is then 135 bytes; at 128 a long
 // name cut off its closing bytes and the launcher could not read it, "Unexpected type")
-#define HANDSHAKE_MSG_BUF_SIZE 192
+#define HANDSHAKE_MSG_BUF_SIZE 160
 
 typedef struct SlippiCommMsg {
 	u32 size;
