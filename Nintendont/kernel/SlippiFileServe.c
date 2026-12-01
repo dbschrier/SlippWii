@@ -272,16 +272,11 @@ void SlippiFileServeTick(u8 *scratch, u32 scratch_size)
 		close_client();
 		return;
 	}
-	/* (the live log: each file sent whole, each delete; not each piece) */
-	if (reply[5] == SO_FS_OK && (reply[4] == SO_FS_REQ_READ || reply[4] == SO_FS_REQ_DELETE)) {
-		u32 nl = reply[11], at = 12 + nl;
-		u32 off = ((u32)reply[7] << 24) | ((u32)reply[8] << 16) | ((u32)reply[9] << 8) | reply[10];
-		u32 size = ((u32)reply[at] << 24) | ((u32)reply[at + 1] << 16) | ((u32)reply[at + 2] << 8) | reply[at + 3];
-		u32 got = ((u32)reply[at + 4] << 24) | ((u32)reply[at + 5] << 16) | ((u32)reply[at + 6] << 8) | reply[at + 7];
-		reply[at] = 0;
-		if (reply[4] == SO_FS_REQ_DELETE)
-			so_log("files: deleted %s%s", reply + 12, so_exi_in_match() ? " (in a match)" : "");
-		else if (got && off + got == size)
-			so_log("files: sent %s, %u bytes%s", reply + 12, size, so_exi_in_match() ? " (in a match)" : "");
+	/* (the live log: each file as its sending starts, each delete; not each piece) */
+	if (reply[5] == SO_FS_OK && (reply[4] == SO_FS_REQ_DELETE ||
+				     (reply[4] == SO_FS_REQ_READ && !(reply[7] | reply[8] | reply[9] | reply[10])))) {
+		reply[12 + reply[11]] = 0;
+		so_log("files: %s %s%s", reply[4] == SO_FS_REQ_DELETE ? "deleted" : "sending", reply + 12,
+		       so_exi_in_match() ? " (in a match)" : "");
 	}
 }
