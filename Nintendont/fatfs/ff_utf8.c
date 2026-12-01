@@ -93,6 +93,20 @@ FRESULT f_mkdir_char(const char* path)
 		return FR_INVALID_NAME;
 	return f_mkdir(tmpwchar.u16);
 }
+
+FRESULT f_unlink_char(const char* path)
+{
+	if (!char_to_wchar(path))
+		return FR_INVALID_NAME;
+	return f_unlink(tmpwchar.u16);
+}
+
+FRESULT f_getfree_char(const char* path, DWORD* nclst, FATFS** fatfs)
+{
+	if (!char_to_wchar(path))
+		return FR_INVALID_NAME;
+	return f_getfree(tmpwchar.u16, nclst, fatfs);
+}
 #endif /* !_FS_READONLY */
 
 #if _FS_RPATH >= 1

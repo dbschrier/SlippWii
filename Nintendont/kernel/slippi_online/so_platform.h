@@ -170,6 +170,12 @@ void so_fs_unlock(void);
 /* Someone waits for the FatFS lock now (the disc, the prefetch, a save): the problem reports's writes
  * give way (so_logfile.c) */
 int so_fs_wanted(void);
+/* The drive replays are written to (the one the game is not on) has a lock of its own: the replay
+ * writer (SlippiFileWriter.c) and the file service (SlippiFileServe.c) both use it, and FatFS is
+ * not reentrant for one drive. Taken before so_fs_lock when both are needed; held only around
+ * each call on that drive, so neither waits long. No-ops until so_platform_init. */
+void so_replay_drive_lock(void);
+void so_replay_drive_unlock(void);
 void so_fs_diag(void);
 
 /* A file of the boot drive kept open (for reads while the game runs, with

@@ -550,6 +550,22 @@ void so_fs_unlock(void)
 	}
 }
 
+/* The replays' drive (so_platform.h): its own lock, beside the FatFS one */
+static SoMutex replay_drive_mutex;
+static volatile int replay_drive_ready;
+
+void so_replay_drive_lock(void)
+{
+	if (replay_drive_ready)
+		so_mutex_lock(&replay_drive_mutex);
+}
+
+void so_replay_drive_unlock(void)
+{
+	if (replay_drive_ready)
+		so_mutex_unlock(&replay_drive_mutex);
+}
+
 int so_fs_wanted(void)
 {
 	return fs_waiter != 0;
@@ -724,6 +740,8 @@ int so_platform_init(void)
 	    so_mutex_init(&fs_mutex) < 0)
 		return -1;
 	fs_lock_ready = 1;
+	if (so_mutex_init(&replay_drive_mutex) >= 0)
+		replay_drive_ready = 1;
 	random_state = read32(HW_TIMER) ^ 0x9E3779B9;
 	for (i = 0; i < 6; i++)
 		random_state = (random_state << 5) ^ (random_state >> 27) ^ wifi_mac_address[i];

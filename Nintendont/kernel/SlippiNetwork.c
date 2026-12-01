@@ -7,6 +7,7 @@
 #include "SlippiDebug.h"
 #include "SlippiMemory.h"
 #include "SlippiCommunication.h"
+#include "SlippiFileServe.h"
 
 #include "common.h"
 #include "string.h"
@@ -441,7 +442,11 @@ void listenForClient()
 	if (client.socket >= 0)
 		return;
 
-	// Block here until we accept a new client connection
+	// (SlippWii: accept only once one is waiting, so the thread goes on to the file service,
+	// SlippiFileServe.c, while no PC mirrors this console)
+	if (!waitForMessage(server_sock, 20))
+		return;
+
 	s32 socket = accept(top_fd, server_sock);
 
 	// If the socket isn't valid, accept() returned some error
@@ -465,7 +470,7 @@ void listenForClient()
  *	3. If sendto() isn't successful, hang up on a client
  *	4. Update our read cursor in Slippi buffer
  */
-static u8 readBuf[READ_BUF_SIZE];
+static u8 readBuf[READ_BUF_SIZE] ALIGNED(32);
 static SlpGameReader reader;
 static u32 maxBufUsage = 0;
 
@@ -606,6 +611,10 @@ static u32 SlippiNetworkHandlerThread(void *arg)
 			checkAlive();
 			break;
 		}
+
+		// The SlippWii Launcher's requests for the card's replays and logs (SlippiFileServe.c)
+		if (status != CONN_STATUS_NO_SERVER)
+			SlippiFileServeTick(readBuf, READ_BUF_SIZE);
 
 		mdelay(THREAD_CYCLE_TIME_MS);
 	}

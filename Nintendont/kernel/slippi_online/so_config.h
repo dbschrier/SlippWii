@@ -186,6 +186,8 @@ typedef struct {
 	u8 multi_stream;	/* more than one opponent: the game's replay data goes to a mirroring PC a send a frame (1),
 				 * one send in this many ms (2 to 250), or not while the game runs (0)
 				 * (SlippiNetwork.c, streamHolds) */
+	u8 fileserve_in_match;	/* 1: the Wii's files are sent to the SlippWii Launcher in a match too (a test of what
+				 * it costs; 0, as set: never in a match or a load; so_fileserve.h) */
 	u8 multi_hold_ms;	/* more than one opponent, waiting: an input late by up to this is waited for within
 				 * the refresh, not a refresh later (so_exi.c, multi_hold) */
 	u8 test_multi_rollback;	/* tests: roll back against more than one opponent too (so_exi.c, rollback_wanted) */

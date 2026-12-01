@@ -24,6 +24,7 @@ void test_mq(void);	/* test_mq.c */
 void test_next(void);	/* test_next.c */
 void test_suggest(void);	/* test_suggest.c */
 void test_suggest_send(void);	/* test_suggest.c */
+void test_fileserve(void);	/* test_fileserve.c */
 
 /* ---- so_util ------------------------------------------------------------- */
 
@@ -1193,6 +1194,7 @@ int main(void)
 	RUN(test_suggest);
 	RUN(test_suggest_send);
 	RUN(test_next);
+	RUN(test_fileserve);
 	printf("%d checks, %d failures\n", test_checks, test_failures);
 	return test_failures ? 1 : 0;
 }

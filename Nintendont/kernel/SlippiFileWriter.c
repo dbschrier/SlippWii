@@ -37,6 +37,60 @@ extern u8 wifi_mac_address[6]; // Used to identify replays
 // File object
 FIL currentFile;
 
+// The name of the replay being written now ("" when none), for the file service
+char SlippiReplayWriting[64];
+
+// SlippWii: every call on the replays' drive under its own lock (so_replay_drive_lock), which the
+// file service takes too (SlippiFileServe.c): FatFS is not reentrant for one drive, and the two
+// threads reading and writing it at once put it in an error state (2026-12-01: every replay
+// after it failed to open, "errno: 1"). Held for each call only.
+static FRESULT rd_write(FIL *fp, const void *buff, UINT btw, UINT *bw)
+{
+	FRESULT r;
+	so_replay_drive_lock();
+	r = f_write(fp, buff, btw, bw);
+	so_replay_drive_unlock();
+	return r;
+}
+
+static FRESULT rd_lseek(FIL *fp, DWORD ofs)
+{
+	FRESULT r;
+	so_replay_drive_lock();
+	r = f_lseek(fp, ofs);
+	so_replay_drive_unlock();
+	return r;
+}
+
+static FRESULT rd_close(FIL *fp)
+{
+	FRESULT r;
+	so_replay_drive_lock();
+	r = f_close(fp);
+	so_replay_drive_unlock();
+	return r;
+}
+
+static FRESULT rd_sync(FIL *fp)
+{
+	FRESULT r;
+	so_replay_drive_lock();
+	r = f_sync(fp);
+	so_replay_drive_unlock();
+	return r;
+}
+
+static FRESULT rd_mount(FATFS *fs, const char *path, BYTE opt)
+{
+	FRESULT r;
+	so_replay_drive_lock();
+	so_fs_lock();
+	r = f_mount_char(fs, path, opt);
+	so_fs_unlock();
+	so_replay_drive_unlock();
+	return r;
+}
+
 // vars for metadata generation
 u32 gameStartTime;
 
@@ -136,6 +190,7 @@ static FRESULT openReplay(FIL *file, const char *path)
 {
 	FRESULT res;
 
+	so_replay_drive_lock();
 	so_fs_lock();
 	res = f_open_secondary_drive(file, path, FA_CREATE_ALWAYS | FA_WRITE | FA_READ);
 	if (res == FR_NO_PATH)
@@ -145,6 +200,7 @@ static FRESULT openReplay(FIL *file, const char *path)
 			res = f_open_secondary_drive(file, path, FA_CREATE_ALWAYS | FA_WRITE | FA_READ);
 	}
 	so_fs_unlock();
+	so_replay_drive_unlock();
 	return res;
 }
 
@@ -153,7 +209,7 @@ FRESULT writeHeader(FIL *file)
 	u8 header[] = {'{', 'U', 3, 'r', 'a', 'w', '[', '$', 'U', '#', 'l', 0, 0, 0, 0};
 
 	u32 wrote;
-	return f_write(file, header, sizeof(header), &wrote);
+	return rd_write(file, header, sizeof(header), &wrote);
 }
 
 FRESULT completeFile(FIL *file, s32 lastFrame, u32 writtenByteCount)
@@ -213,7 +269,7 @@ FRESULT completeFile(FIL *file, s32 lastFrame, u32 writtenByteCount)
 
 	// Write footer
 	// Always seek first in case there was a previous failure with partial write
-	FRESULT fRes = f_lseek(file, writtenByteCount + 15);
+	FRESULT fRes = rd_lseek(file, writtenByteCount + 15);
 	if (fRes != FR_OK)
 	{
 		dbgprintf("Slippi: failed to seek before writing footer, errno: %d\r\n", fRes);
@@ -221,7 +277,7 @@ FRESULT completeFile(FIL *file, s32 lastFrame, u32 writtenByteCount)
 	}
 
 	u32 wrote;
-	fRes = f_write(file, footer, writePos, &wrote);
+	fRes = rd_write(file, footer, writePos, &wrote);
 	if (fRes != FR_OK)
 	{
 		dbgprintf("Slippi: failed to write footer, errno: %d\r\n", fRes);
@@ -229,14 +285,14 @@ FRESULT completeFile(FIL *file, s32 lastFrame, u32 writtenByteCount)
 	}
 
 	// Write length
-	fRes = f_lseek(file, 11);
+	fRes = rd_lseek(file, 11);
 	if (fRes != FR_OK)
 	{
 		dbgprintf("Slippi: failed to seek before writing length, errno: %d\r\n", fRes);
 		return fRes;
 	}
 
-	fRes = f_write(file, &writtenByteCount, 4, &wrote);
+	fRes = rd_write(file, &writtenByteCount, 4, &wrote);
 	if (fRes != FR_OK)
 		dbgprintf("Slippi: failed to write length, errno: %d\r\n", fRes);
 	
@@ -279,22 +335,19 @@ static u32 SlippiHandlerThread(void *arg)
 				if (mounted)
 				{
 					// unmount (cannot fail so no need to check return value)
-					so_fs_lock();
-					f_mount_char(NULL, "usb:", 1);
-					so_fs_unlock();
+					rd_mount(NULL, "usb:", 1);
 				}
 
 				failedToMount = false;
 				currentFileOpen = false;
+				SlippiReplayWriting[0] = 0;
 				currentFileValid = false;
 				mounted = false;
 				continue;
 			}
 			else if (!mounted && !failedToMount)
 			{
-				so_fs_lock();
-				FRESULT mountResult = f_mount_char(devices[1], "usb:", 1);
-				so_fs_unlock();
+				FRESULT mountResult = rd_mount(devices[1], "usb:", 1);
 				if (mountResult != FR_OK)
 				{
 					so_log("replay: failed to mount usb, errno: %d", mountResult);
@@ -324,7 +377,7 @@ static u32 SlippiHandlerThread(void *arg)
 				memReadPos = SlippiRestoreReadPos();
 				if (currentFileOpen)
 				{
-					FRESULT closeResult = f_close(&currentFile);
+					FRESULT closeResult = rd_close(&currentFile);
 					if (closeResult != FR_OK)
 					{
 						so_log("replay: failed to close incompletable file, errno: %d", closeResult);
@@ -332,6 +385,7 @@ static u32 SlippiHandlerThread(void *arg)
 					else
 					{
 						currentFileOpen = false;
+						SlippiReplayWriting[0] = 0;
 					}
 				}
 				so_log("replay: read error %d, stopped this game's file", err);
@@ -359,13 +413,14 @@ static u32 SlippiHandlerThread(void *arg)
 				}
 				if (currentFileOpen)
 				{
-					FRESULT closeResult = f_close(&currentFile);
+					FRESULT closeResult = rd_close(&currentFile);
 					if (closeResult != FR_OK)
 					{
 						so_log("replay: failed to close dangling file, errno: %d", closeResult);
 						break;
 					}
 					currentFileOpen = false;
+					SlippiReplayWriting[0] = 0;
 				}
 
 				gameStartTime = GetCurrentTime();
@@ -378,6 +433,8 @@ static u32 SlippiHandlerThread(void *arg)
 				}
 
 				currentFileOpen = true;
+				// (SlippWii: the file service marks this one in progress, so_fileserve.h)
+				strncpy(SlippiReplayWriting, fileName + sizeof("/Slippi/") - 1, sizeof(SlippiReplayWriting) - 1);
 				writtenByteCount = 0;
 				syncTimer = read32(HW_TIMER);
 
@@ -404,7 +461,7 @@ static u32 SlippiHandlerThread(void *arg)
 			}
 
 			// Always seek first in case there was a previous failure with partial write
-			FRESULT seekResult = f_lseek(&currentFile, writtenByteCount + 15);
+			FRESULT seekResult = rd_lseek(&currentFile, writtenByteCount + 15);
 			if (seekResult != FR_OK)
 			{
 				so_log("replay: failed to seek before writing data, errno: %d", seekResult);
@@ -412,7 +469,7 @@ static u32 SlippiHandlerThread(void *arg)
 			}
 
 			UINT wrote;
-			FRESULT writeResult = f_write(&currentFile, readBuf, reader.lastReadResult.bytesRead, &wrote);
+			FRESULT writeResult = rd_write(&currentFile, readBuf, reader.lastReadResult.bytesRead, &wrote);
 			if (writeResult != FR_OK)
 			{
 				so_log("replay: failed to write data, errno: %d", writeResult);
@@ -422,8 +479,9 @@ static u32 SlippiHandlerThread(void *arg)
 			{
 				// The drive is full: give up on this game's file, or this would try again forever.
 				so_log("replay: drive full after %u bytes", (unsigned)writtenByteCount);
-				f_close(&currentFile);
+				rd_close(&currentFile);
 				currentFileOpen = false;
+				SlippiReplayWriting[0] = 0;
 				currentFileValid = false;
 				memReadPos = SlippiRestoreReadPos();
 				break;
@@ -445,7 +503,7 @@ static u32 SlippiHandlerThread(void *arg)
 					}
 
 					currentFileValid = false;
-					FRESULT closeResult = f_close(&currentFile);
+					FRESULT closeResult = rd_close(&currentFile);
 					if (closeResult != FR_OK)
 					{
 						so_log("replay: failed to close completed file, errno: %d", closeResult);
@@ -453,6 +511,7 @@ static u32 SlippiHandlerThread(void *arg)
 					else
 					{
 						currentFileOpen = false;
+						SlippiReplayWriting[0] = 0;
 						if (replaysLED)
 							flashLED();
 					}
@@ -466,7 +525,7 @@ static u32 SlippiHandlerThread(void *arg)
 				if (TimerDiffMs(syncTimer) >= SYNC_TIME_MS)
 				{
 					syncTimer = read32(HW_TIMER);
-					f_sync(&currentFile);
+					rd_sync(&currentFile);
 				}
 			}
 		}

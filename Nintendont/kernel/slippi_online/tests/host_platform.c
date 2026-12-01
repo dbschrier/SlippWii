@@ -203,6 +203,8 @@ int so_disc_read(u32 offset, void *buf, u32 len)
 }
 void so_fs_lock(void) {}
 void so_fs_unlock(void) {}
+void so_replay_drive_lock(void) {}
+void so_replay_drive_unlock(void) {}
 void *so_file_open(const char *path, int *error) { (void)path; *error = 4; return NULL; }
 int so_file_read_at(void *file, u32 offset, u8 *out, u32 size, u8 *bounce, u32 bounce_size)
 {

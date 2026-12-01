@@ -3,5 +3,7 @@
 #define SO_TEST_STRING_H
 #include_next <string.h>
 size_t so_test_strlcpy(char *dest, const char *src, size_t size);
+/* (macOS's string.h has a strlcpy macro of its own) */
+#undef strlcpy
 #define strlcpy so_test_strlcpy
 #endif

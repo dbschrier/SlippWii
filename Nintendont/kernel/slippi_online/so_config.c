@@ -1,6 +1,12 @@
 /* slippi_online/so_config.c
  * config.ini and user.json (see so_config.h).
  */
+#if defined(__arm__)
+/* (SlippWii: in Thumb, half the size: it runs once, at start-up, and the kernel's code region is
+ * nearly full) */
+#pragma GCC target("thumb")
+#endif
+
 #include "so_config.h"
 #include "so_alloc.h"
 #include "so_json.h"
@@ -170,6 +176,7 @@ static int apply(SoConfig *c, const char *key, const char *value)
 	RANGED("multi_delay_room_ms", multi_delay_room_ms, 0, 60)
 	RANGED("multi_hold_ms", multi_hold_ms, 0, 8)
 	RANGED("multi_stream", multi_stream, 0, 250)
+	RANGED("fileserve_in_match", fileserve_in_match, 0, 1)
 	RANGED("test_spike_ms", test_spike_ms, 0, 2000)
 	RANGED("test_spike_every", test_spike_every, 20, 3000)
 	RANGED("test_stuck_frame", test_stuck_frame, 0, 60000)
