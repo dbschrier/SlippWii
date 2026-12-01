@@ -138,7 +138,8 @@ static int wii_read_at(int folder, const char *path, u32 offset, u8 *out, u32 si
 	}
 	hold(folder, 0);
 	*file_size = (u32)f_size(open_file);
-	r = offset >= *file_size ? FR_OK : f_lseek(open_file, offset);
+	/* (in order, as a download reads: no seek, which walks the cluster chain) */
+	r = offset >= *file_size || (u32)f_tell(open_file) == offset ? FR_OK : f_lseek(open_file, offset);
 	if (r == FR_OK && offset < *file_size)
 		r = f_read(open_file, out, size, &got);
 	release(folder, 0);
@@ -247,11 +248,44 @@ static int transfer(u8 *buf, u32 len, int out)
 	return 0;
 }
 
-void SlippiFileServeTick(u8 *scratch, u32 scratch_size)
+int SlippiFileServeConnected(void) { return fs_client >= 0; }
+
+/* One request: 1 answered, 0 none waiting, < 0 the computer has gone */
+static int answer_one(u8 *scratch, u32 read_most)
 {
 	static u8 req[REQUEST_MOST] ALIGNED(32);
 	u8 *reply;
 	u32 len;
+	if (!readable(fs_client))
+		return 0;
+	if (transfer(req, 4, 0) < 0 ||
+	    (len = ((u32)req[0] << 24) | ((u32)req[1] << 16) | ((u32)req[2] << 8) | req[3]) > REQUEST_MOST ||
+	    transfer(req, len, 0) < 0 || !(len = so_fs_serve(&ops, req, len, scratch, read_most, &reply)) ||
+	    transfer(reply, len, 1) < 0) {
+		close_client();
+		return -1;
+	}
+	/* (the live log: each file as its sending starts, each delete; not each piece) */
+	if (reply[5] == SO_FS_OK && (reply[4] == SO_FS_REQ_DELETE ||
+				     (reply[4] == SO_FS_REQ_READ && !(reply[7] | reply[8] | reply[9] | reply[10])))) {
+		reply[12 + reply[11]] = 0;
+		so_log("files: %s %s%s", reply[4] == SO_FS_REQ_DELETE ? "deleted" : "sending", reply + 12,
+		       so_exi_in_match() ? " (in a match)" : "");
+	}
+	return 1;
+}
+
+/* Out of a match: as many requests as come within MENU_BUDGET_MS, at full size. In a match (when
+ * served there at all): one piece of MATCH_PIECE bytes, at most every MATCH_GAP_MS (a refresh),
+ * so a transfer is a fixed small load beside the game's own sends, whatever the computer asks. */
+#define MENU_BUDGET_MS 8
+#define MATCH_PIECE 4096
+#define MATCH_GAP_MS 16
+
+void SlippiFileServeTick(u8 *scratch, u32 scratch_size)
+{
+	static u32 last_match_piece;
+	u32 start;
 	if (fs_server < 0) {
 		start_server();
 		return;
@@ -263,20 +297,16 @@ void SlippiFileServeTick(u8 *scratch, u32 scratch_size)
 		}
 		return;
 	}
-	if (!readable(fs_client) || scratch_size < SO_FS_SCRATCH_MOST)
+	if (scratch_size < SO_FS_SCRATCH_MOST)
 		return;
-	if (transfer(req, 4, 0) < 0 ||
-	    (len = ((u32)req[0] << 24) | ((u32)req[1] << 16) | ((u32)req[2] << 8) | req[3]) > REQUEST_MOST ||
-	    transfer(req, len, 0) < 0 || !(len = so_fs_serve(&ops, req, len, scratch, &reply)) ||
-	    transfer(reply, len, 1) < 0) {
-		close_client();
+	if (so_exi_in_match()) {
+		if (TimerDiffMs(last_match_piece) < MATCH_GAP_MS)
+			return;
+		if (answer_one(scratch, MATCH_PIECE) > 0)
+			last_match_piece = read32(HW_TIMER);
 		return;
 	}
-	/* (the live log: each file as its sending starts, each delete; not each piece) */
-	if (reply[5] == SO_FS_OK && (reply[4] == SO_FS_REQ_DELETE ||
-				     (reply[4] == SO_FS_REQ_READ && !(reply[7] | reply[8] | reply[9] | reply[10])))) {
-		reply[12 + reply[11]] = 0;
-		so_log("files: %s %s%s", reply[4] == SO_FS_REQ_DELETE ? "deleted" : "sending", reply + 12,
-		       so_exi_in_match() ? " (in a match)" : "");
-	}
+	start = read32(HW_TIMER);
+	while (answer_one(scratch, SO_FS_READ_MOST) > 0 && TimerDiffMs(start) < MENU_BUDGET_MS)
+		;
 }

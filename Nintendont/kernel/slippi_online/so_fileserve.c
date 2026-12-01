@@ -169,7 +169,7 @@ static u32 put32(u8 *p, u32 v)
 	return 4;
 }
 
-u32 so_fs_serve(const SoFileOps *ops, const u8 *body, u32 len, u8 *scratch, u8 **out)
+u32 so_fs_serve(const SoFileOps *ops, const u8 *body, u32 len, u8 *scratch, u32 read_most, u8 **out)
 {
 	SoFsRequest req;
 	SoFsReply r;
@@ -180,7 +180,7 @@ u32 so_fs_serve(const SoFileOps *ops, const u8 *body, u32 len, u8 *scratch, u8 *
 	u32 n = 4, m = 0, nl, i;
 	if (so_fs_parse(body, len, &req) < 0)
 		return 0;
-	so_fs_handle(ops, &req, entries, data, SO_FS_READ_MOST, &r);
+	so_fs_handle(ops, &req, entries, data, read_most && read_most < SO_FS_READ_MOST ? read_most : SO_FS_READ_MOST, &r);
 	head[n++] = r.kind;
 	head[n++] = r.status;
 	head[n++] = r.folder;

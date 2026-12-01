@@ -239,7 +239,7 @@ static void test_fileserve_wire(void)
 	body[5] = 8;
 	body[6] = (u8)(sizeof(name) - 1);
 	memcpy(body + 7, name, sizeof(name) - 1);
-	n = so_fs_serve(&ops, body, 7 + sizeof(name) - 1, scratch, &out);
+	n = so_fs_serve(&ops, body, 7 + sizeof(name) - 1, scratch, SO_FS_READ_MOST, &out);
 	len = be32(out);
 	CHECK_INT(len, n - 4);
 	CHECK_INT(out[4], SO_FS_REQ_READ);
@@ -261,7 +261,7 @@ static void test_fileserve_wire(void)
 	body[1] = SO_FS_FOLDER_LOGS;
 	body[5] = 0;
 	body[6] = 0;
-	n = so_fs_serve(&ops, body, 7, scratch, &out);
+	n = so_fs_serve(&ops, body, 7, scratch, SO_FS_READ_MOST, &out);
 	CHECK_INT(be32(out), n - 4);
 	CHECK_INT(out[5], SO_FS_OK);
 	CHECK_INT(out[11], 0);			/* no name */
@@ -277,26 +277,36 @@ static void test_fileserve_wire(void)
 	body[0] = SO_FS_REQ_SPACE;
 	body[1] = SO_FS_FOLDER_REPLAYS;
 	body[6] = 0;
-	n = so_fs_serve(&ops, body, 7, scratch, &out);
+	n = so_fs_serve(&ops, body, 7, scratch, SO_FS_READ_MOST, &out);
 	CHECK_INT(out[5], SO_FS_OK);
 	CHECK_INT(be32(out + 12), 1019000);
 	CHECK_INT(be32(out + 16), 1953000);
 	CHECK_INT(n, 20);
 	body[1] = SO_FS_FOLDER_LOGS;
-	n = so_fs_serve(&ops, body, 7, scratch, &out);
+	n = so_fs_serve(&ops, body, 7, scratch, SO_FS_READ_MOST, &out);
 	CHECK_INT(out[5], SO_FS_FAILED);
 
 	/* refused: the head alone */
 	body[0] = SO_FS_REQ_READ;
 	body[6] = 9;
 	memcpy(body + 7, "user.json", 9);
-	n = so_fs_serve(&ops, body, 16, scratch, &out);
+	n = so_fs_serve(&ops, body, 16, scratch, SO_FS_READ_MOST, &out);
 	CHECK_INT(out[5], SO_FS_REFUSED);
 	CHECK_INT(be32(out), n - 4);
 	CHECK_INT(n, 12 + 9);
 
+	/* a smaller piece when asked (the pace in a match): 4 bytes from offset 8 */
+	body[0] = SO_FS_REQ_READ;
+	body[1] = SO_FS_FOLDER_REPLAYS;
+	body[5] = 8;
+	body[6] = (u8)(sizeof(name) - 1);
+	memcpy(body + 7, name, sizeof(name) - 1);
+	n = so_fs_serve(&ops, body, 7 + sizeof(name) - 1, scratch, 4, &out);
+	CHECK_INT(be32(out + 12 + sizeof(name) - 1 + 4), 4);
+	CHECK_INT(n, 12 + sizeof(name) - 1 + 8 + 4);
+
 	/* malformed: 0, hang up */
-	CHECK_INT(so_fs_serve(&ops, body, 3, scratch, &out), 0);
+	CHECK_INT(so_fs_serve(&ops, body, 3, scratch, SO_FS_READ_MOST, &out), 0);
 }
 
 /* the replay of the game being played: marked, read as far as it is, never deleted */

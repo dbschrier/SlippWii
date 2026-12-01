@@ -110,7 +110,8 @@ void so_fs_handle(const SoFileOps *ops, const SoFsRequest *req, SoFsEntry *entri
 #define SO_FS_HEAD_ROOM 96
 #define SO_FS_READ_MOST 16384
 #define SO_FS_SCRATCH_MOST (SO_FS_HEAD_ROOM + SO_FS_READ_MOST + 8 + SO_FS_LIST_MOST * (u32)sizeof(SoFsEntry))
-u32 so_fs_serve(const SoFileOps *ops, const u8 *body, u32 len, u8 *scratch, u8 **out);
+/* `read_most`: a read's most bytes this time (at most SO_FS_READ_MOST; smaller in a match, to pace it) */
+u32 so_fs_serve(const SoFileOps *ops, const u8 *body, u32 len, u8 *scratch, u32 read_most, u8 **out);
 
 /* The folder's path on its drive ("/Slippi", "/slippwii/logs"), or NULL. */
 const char *so_fs_folder_dir(int folder);

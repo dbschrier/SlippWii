@@ -444,7 +444,7 @@ void listenForClient()
 
 	// (SlippWii: accept only once one is waiting, so the thread goes on to the file service,
 	// SlippiFileServe.c, while no PC mirrors this console)
-	if (!waitForMessage(server_sock, 20))
+	if (!waitForMessage(server_sock, SlippiFileServeConnected() ? 0 : 20))
 		return;
 
 	s32 socket = accept(top_fd, server_sock);

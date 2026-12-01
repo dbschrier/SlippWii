@@ -1,6 +1,12 @@
 /* slippi_online/so_json.c
  * Minimal JSON (see so_json.h).
  */
+#if defined(__arm__)
+/* (SlippWii: in Thumb, smaller: JSON is read at start-up and in matchmaking, never in a match's
+ * frames, and the kernel's code region is nearly full) */
+#pragma GCC target("thumb")
+#endif
+
 #include "so_json.h"
 #include "so_util.h"
 #include "string.h"

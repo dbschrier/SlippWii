@@ -12,4 +12,8 @@
  * is that thread's read buffer, free between them. */
 void SlippiFileServeTick(u8 *scratch, u32 scratch_size);
 
+/* 1 while a computer is connected to the file service (SlippiNetwork.c then does not wait for a
+ * mirroring PC on each pass) */
+int SlippiFileServeConnected(void);
+
 #endif
