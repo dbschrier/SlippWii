@@ -465,7 +465,11 @@ static bool PrepareSlippiNickname(void)
 	wchar_t *wcptr = tmpwchar.u32;
 	WCHAR *wcs = buf;
 	int i;
-	for (i = 0; i < 64; i++) {
+	// SlippWii: only the nickname's own characters. SYSCONF keeps up to 10 and then their count
+	// (buf[10]), with no zero after a name of all 10: copying to a zero ran on into the count (a
+	// newline) and the stack, a name of 31 bytes of which most garbage; the mirror's handshake
+	// then outgrew its buffer (SlippiCommunication.h) and the launcher could not read it.
+	for (i = 0; i < buf[10]; i++) {
 		if (*wcs == 0) break;
 		*wcptr++ = *wcs++;
 	}
@@ -473,6 +477,7 @@ static bool PrepareSlippiNickname(void)
 	wcstombs(utf8string, tmpwchar.u32, 64);
 
 	// Write back to slippi_settings
+	memset(slippi_settings->nickname, 0, sizeof(slippi_settings->nickname));
 	memcpy(slippi_settings->nickname, utf8string, strnlen(utf8string, 31));
 	DCFlushRange((void*)slippi_settings, sizeof(struct slippi_settings));
 
