@@ -6,6 +6,8 @@
 #include "global.h"
 
 #define FILE_SERVE_PORT 51442
+/* the protocol's version: announced (SlippiNetworkBroadcast.c) and in the hello (so_fileserve.h) */
+#define FILE_SERVE_PROTOCOL 1
 
 /* One step: accepts a computer, or answers one request of the one connected. Never blocks for
  * long. Called from the mirror server's thread (SlippiNetwork.c), between its own steps; `scratch`

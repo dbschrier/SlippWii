@@ -93,6 +93,10 @@ void so_fs_handle(const SoFileOps *ops, const SoFsRequest *req, SoFsEntry *entri
 	reply->number = req->number;
 	memcpy(reply->name, req->name, sizeof(reply->name));
 
+	if (req->kind == SO_FS_REQ_HELLO) {
+		reply->status = SO_FS_OK;	/* (no card, no folder: in a match too) */
+		return;
+	}
 	if (!dir || req->kind < SO_FS_REQ_LIST || req->kind > SO_FS_REQ_CHECK) {
 		reply->status = SO_FS_REFUSED;
 		return;
@@ -222,6 +226,15 @@ u32 so_fs_serve(const SoFileOps *ops, const u8 *body, u32 len, u8 *scratch, u32 
 			m += put32(data + m, entries[i].size);
 			data[m++] = entries[i].flags;
 		}
+	} else if (r.status == SO_FS_OK && r.kind == SO_FS_REQ_HELLO) {
+		u32 vl = ops->version ? (u32)strlen(ops->version) : 0;
+		if (vl > 31)
+			vl = 31;
+		head[n++] = ops->protocol;
+		head[n++] = ops->can;
+		head[n++] = (u8)vl;
+		memcpy(head + n, ops->version, vl);
+		n += vl;
 	} else if (r.status == SO_FS_OK && r.kind == SO_FS_REQ_CHECK) {
 		n += put32(head + n, r.crc);
 		n += put32(head + n, r.file_size);

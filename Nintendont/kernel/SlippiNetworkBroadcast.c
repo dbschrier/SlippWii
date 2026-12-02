@@ -10,6 +10,9 @@
 
 #include "SlippiNetwork.h"
 #include "slippi_online/so_client.h"
+#include "slippi_online/so_exi.h"
+#include "SlippiFileServe.h"
+#include "../common/include/Metadata.h"
 
 #define THREAD_CYCLE_TIME_MS	5000
 
@@ -34,6 +37,13 @@ struct broadcast_msg
 	unsigned char	cmd[10];
 	u8		mac_addr[6];	// Wi-Fi interface MAC address
 	unsigned char	nickname[32];	// Console nickname
+	// SlippWii's own part, after Slippi's 48 bytes (Slippi Launcher reads those only): what the
+	// SlippWii Launcher shows for a Wii it finds, with no connection to it
+	unsigned char	sw_magic[6];	// "SLPWII"
+	u8		sw_format;	// 1: this layout
+	u8		sw_files;	// the file service's protocol (SlippiFileServe.h), 0: none
+	u8		sw_state;	// 2: in Melee, 3: in a match (the menu's own announcement: 1)
+	char		sw_version[12];	// SlippWii's version, "1.8.3"
 } __attribute__((packed));
 
 // Broadcast socket state
@@ -76,6 +86,10 @@ s32 startBroadcast()
 	memcpy(&ready_msg.cmd, &slip_ready, sizeof(slip_ready));
 	memcpy(&ready_msg.mac_addr, &wifi_mac_address, sizeof(wifi_mac_address));
 	memcpy(&ready_msg.nickname, slippi_settings->nickname, nickLen);
+	memcpy(ready_msg.sw_magic, "SLPWII", 6);
+	ready_msg.sw_format = 1;
+	ready_msg.sw_files = FILE_SERVE_PROTOCOL;
+	strncpy(ready_msg.sw_version, SLIPPWII_VERSION, sizeof(ready_msg.sw_version) - 1);
 
 	discover_sock = socket(top_fd, AF_INET, SOCK_DGRAM, IPPROTO_IP);
 
@@ -108,6 +122,7 @@ s32 do_broadcast(void)
 		memcpy(&ready_msg.nickname, beacon, strlen(beacon));
 	}
 
+	ready_msg.sw_state = so_exi_in_match() ? 3 : 2;
 	res = sendto(top_fd, discover_sock, &ready_msg, sizeof(ready_msg), 0);
 	broadcast_ts = read32(HW_TIMER);
 	return res;

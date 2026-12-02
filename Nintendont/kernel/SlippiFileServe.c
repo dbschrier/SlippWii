@@ -25,6 +25,7 @@
 #include "net.h"
 #include "ff_utf8.h"
 #include "slippi_online/so_fileserve.h"
+#include "../common/include/Metadata.h"
 #include "slippi_online/so_platform.h"
 #include "slippi_online/so_logfile.h"
 #include "slippi_online/so_client.h"
@@ -196,7 +197,8 @@ static int wii_space(int folder, u32 *free_kb, u32 *total_kb)
 	return 0;
 }
 
-static const SoFileOps ops = { wii_list, wii_read_at, wii_remove, wii_quiet, wii_writing, wii_space };
+static SoFileOps ops = { wii_list, wii_read_at, wii_remove, wii_quiet, wii_writing, wii_space,
+			 FILE_SERVE_PROTOCOL, SO_FS_CAN_CHECK, SLIPPWII_VERSION };
 
 /* ---- the network ------------------------------------------------------------------------- */
 
@@ -325,6 +327,7 @@ void SlippiFileServeTick(u8 *scratch, u32 scratch_size)
 	}
 	if (scratch_size < SO_FS_SCRATCH_MOST)
 		return;
+	ops.can = (u8)(SO_FS_CAN_CHECK | (so_client_config()->fileserve_in_match ? SO_FS_CAN_IN_MATCH : 0));
 	if (so_exi_in_match()) {
 		/* (a piece only after half a second with no wait and no frame ahead of an input: the game
 		 * first, the file at a match's pace when it is quiet) */

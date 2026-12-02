@@ -84,7 +84,7 @@ static int fake_space(int folder, u32 *free_kb, u32 *total_kb)
 	return 0;
 }
 
-static const SoFileOps ops = { fake_list, fake_read, fake_remove, fake_quiet, fake_writing, fake_space };
+static const SoFileOps ops = { fake_list, fake_read, fake_remove, fake_quiet, fake_writing, fake_space, 1, SO_FS_CAN_CHECK, "1.9.0" };
 
 static SoFsEntry entries[SO_FS_LIST_MOST];
 static u8 data[8];
@@ -304,6 +304,21 @@ static void test_fileserve_wire(void)
 	n = so_fs_serve(&ops, body, 7 + sizeof(name) - 1, scratch, 4, &out);
 	CHECK_INT(be32(out + 12 + sizeof(name) - 1 + 4), 4);
 	CHECK_INT(n, 12 + sizeof(name) - 1 + 8 + 4);
+
+	/* the hello: protocol 1, it can check, SlippWii 1.9.0; in a match too */
+	body[0] = SO_FS_REQ_HELLO;
+	body[1] = 0;
+	body[2] = body[3] = body[4] = body[5] = 0;
+	body[6] = 0;
+	card_quiet = 0;
+	n = so_fs_serve(&ops, body, 7, scratch, SO_FS_READ_MOST, &out);
+	card_quiet = 1;
+	CHECK_INT(out[5], SO_FS_OK);
+	CHECK_INT(out[12], 1);
+	CHECK_INT(out[13], SO_FS_CAN_CHECK);
+	CHECK_INT(out[14], 5);
+	CHECK(!memcmp(out + 15, "1.9.0", 5));
+	CHECK_INT(n, 20);
 
 	/* malformed: 0, hang up */
 	CHECK_INT(so_fs_serve(&ops, body, 3, scratch, SO_FS_READ_MOST, &out), 0);

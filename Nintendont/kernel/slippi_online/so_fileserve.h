@@ -34,8 +34,14 @@ enum {
 	SO_FS_REQ_READ = 11,	/* folder, offset, name: up to the buffer's size from offset */
 	SO_FS_REQ_DELETE = 12,	/* folder, name */
 	SO_FS_REQ_SPACE = 13,	/* folder: the free and whole space of its drive, in KB */
-	SO_FS_REQ_CHECK = 14	/* folder, name: the file's CRC-32 (IEEE) and size, read whole; never in a match */
+	SO_FS_REQ_CHECK = 14,	/* folder, name: the file's CRC-32 (IEEE) and size, read whole; never in a match */
+	SO_FS_REQ_HELLO = 15	/* the protocol's version, what is served, SlippWii's version: first on a connection;
+				 * answered in a match too (no card) */
 };
+
+/* What a Wii serves, in the hello */
+#define SO_FS_CAN_CHECK 1	/* SO_FS_REQ_CHECK */
+#define SO_FS_CAN_IN_MATCH 2	/* files in a match too (fileserve_in_match), paced */
 
 /* An entry's flags */
 #define SO_FS_IN_PROGRESS 1	/* the replay of the game being played: still being written */
@@ -57,6 +63,10 @@ typedef struct SoFileOps {
 	const char *(*writing)(int folder);
 	/* the drive's free and whole space in KB; 0, or < 0 */
 	int (*space)(int folder, u32 *free_kb, u32 *total_kb);
+	/* for the hello: the protocol's version, what is served (SO_FS_CAN_*), SlippWii's version */
+	u8 protocol;
+	u8 can;
+	const char *version;
 } SoFileOps;
 
 typedef struct SoFsEntry {
@@ -110,7 +120,8 @@ void so_fs_handle(const SoFileOps *ops, const SoFsRequest *req, SoFsEntry *entri
  * the count here (1 byte) and each entry (1 byte of length, the name, its size in 4 bytes, its
  * flags in 1); for a read the file's size (4 bytes), the bytes here (4 bytes) and those bytes; for
  * space the free and the whole space in KB (4 bytes each); for a check the file's CRC-32 and size (4
- * bytes each). 0: a malformed request
+ * bytes each); for a hello the protocol, what is served (1 byte each) and SlippWii's version (1 byte of
+ * length, its bytes). 0: a malformed request
  * (hang up). `scratch` needs SO_FS_SCRATCH_MOST bytes; a read gives at most SO_FS_READ_MOST. */
 #define SO_FS_HEAD_ROOM 96
 #define SO_FS_READ_MOST 16384
