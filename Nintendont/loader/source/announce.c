@@ -27,6 +27,7 @@
 #define EVERY_MS 2000
 
 static int started, failed, fails;
+int SlippWii_AnnounceStartedNet;	/* (update.c: the network is being started here; not again) */
 static s32 sock = -1;
 static s64 last;
 
@@ -41,9 +42,13 @@ void SlippWii_AnnounceTick(void)
 		return;
 	if (!started) {
 		started = 1;
-		/* (not if it is up or starting already: Lucky Stats or Check for Updates started it) */
-		if (net_get_status() != -EBUSY && !(net_get_status() >= 0 && net_gethostip() != 0))
+		/* (not if it is up already: Lucky Stats or Check for Updates started it. Not "busy" either:
+		 * libogc says busy before anything has started it, and on 2026-12-02 taking that for
+		 * "being started" left the menu with no network at all) */
+		if (net_gethostip() == 0) {
 			net_init_async(NULL, NULL);
+			SlippWii_AnnounceStartedNet = 1;
+		}
 		last = gettime();
 		return;
 	}

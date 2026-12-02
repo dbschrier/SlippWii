@@ -427,9 +427,12 @@ int SlippWii_NetworkStart(int (*cancelled)(void))
 	s32 res;
 	if (net_up)
 		return 0;
-	// (SlippWii: the menu's announcement may have started it already, or be starting it)
-	if (net_get_status() != 0 && net_get_status() != -EBUSY)
-		net_init_async(NULL, NULL);
+	// (SlippWii: the menu's announcement may have started it already: then only waited for here)
+	{
+		extern int SlippWii_AnnounceStartedNet;
+		if (!SlippWii_AnnounceStartedNet)
+			net_init_async(NULL, NULL);
+	}
 	while ((res = net_get_status()) == -EBUSY && ms_since(t) < NET_START_MS) {
 		if (cancelled && cancelled())
 			return -EBUSY;
