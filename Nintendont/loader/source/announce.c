@@ -26,7 +26,7 @@
 #define PORT 20582
 #define EVERY_MS 2000
 
-static int started, failed;
+static int started, failed, fails;
 static s32 sock = -1;
 static s64 last;
 
@@ -49,10 +49,23 @@ void SlippWii_AnnounceTick(void)
 	if (net_get_status() != 0 || net_gethostip() == 0 || ms_since(last) < EVERY_MS)
 		return;
 	last = gettime();
+	memset(&to, 0, sizeof(to));
+	to.sin_family = AF_INET;
+	to.sin_port = htons(PORT);
+	to.sin_addr.s_addr = INADDR_BROADCAST;
 	if (sock < 0) {
-		sock = net_socket(PF_INET, SOCK_DGRAM, 0);
-		if (sock < 0 || net_setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on)) < 0) {
-			failed = 1;	/* (no broadcast here: nothing more is tried this boot) */
+		/* As the kernel's announcement does (SlippiNetworkBroadcast.c), which works on IOS: the
+		 * socket connected to the broadcast address, then sent on. (SO_BROADCAST is asked for, but
+		 * IOS need not know it: on 2026-12-02 requiring it left the menu silent.) */
+		sock = net_socket(PF_INET, SOCK_DGRAM, IPPROTO_IP);
+		if (sock < 0) {
+			sock = -1;
+			return;	/* (tried again in 2 s) */
+		}
+		net_setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
+		if (net_connect(sock, (struct sockaddr *)&to, sizeof(to)) < 0) {
+			if (++fails >= 5)
+				failed = 1;	/* (no broadcast here: nothing more is tried this boot) */
 			SlippWii_AnnounceStop();
 			return;
 		}
@@ -67,11 +80,8 @@ void SlippWii_AnnounceTick(void)
 	msg[55] = 0;	/* no file service in the menu yet */
 	msg[56] = 1;	/* the menu */
 	strncpy((char *)msg + 57, SLIPPWII_VERSION, 11);
-	memset(&to, 0, sizeof(to));
-	to.sin_family = AF_INET;
-	to.sin_port = htons(PORT);
-	to.sin_addr.s_addr = INADDR_BROADCAST;
-	net_sendto(sock, msg, sizeof(msg), 0, (struct sockaddr *)&to, sizeof(to));
+	if (net_send(sock, msg, sizeof(msg), 0) < 0)
+		SlippWii_AnnounceStop();	/* (a new socket in 2 s) */
 }
 
 void SlippWii_AnnounceStop(void)
