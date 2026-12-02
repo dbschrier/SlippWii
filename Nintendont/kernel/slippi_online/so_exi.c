@@ -22,6 +22,10 @@
 #include "so_util.h"
 #include "string.h"
 
+/* SlippWii: when a match's frame last had to wait for an opponent or ran ahead of an opponent's input
+ * (a rollback may follow): so_exi_quiet_ms, for the file service (SlippiFileServe.c) */
+static volatile u32 busy_ms;
+
 /* (3.7.0) input suggestions, the sending side: its state (see suggest_on_poll) */
 static SoSuggestSend suggest_send;
 static u32 suggest_poll_hw, suggest_done_hw, suggest_logged;
@@ -2385,6 +2389,7 @@ static void on_online_inputs(const u8 *p)
 
 	if (skip) {
 		/* Only resend what is not acked: the game polls this frame again. */
+		busy_ms = so_time_ms();	/* (SlippWii: the file service keeps out of the way, so_exi_quiet_ms) */
 		if (!ready && x.game.rb)
 			x.game.limit_stalls++;
 		u64 now = so_time_us();
@@ -2442,6 +2447,7 @@ static void on_online_inputs(const u8 *p)
 			for (i = 0; i < remotes; i++)
 				if (heads[i] < frame) {
 					x.game.predicted++;
+					busy_ms = so_time_ms();	/* (ahead of an opponent's input: a rollback may follow) */
 					break;
 				}
 			if (x.game.catching && catch_up_after_load(frame, delay, frozen_head)) {
@@ -3714,4 +3720,9 @@ u32 so_exi_read(u8 *out, u32 len)
 void so_exi_stats(SoExiStats *out)
 {
 	*out = x.stats;
+}
+
+u32 so_exi_quiet_ms(void)
+{
+	return so_time_ms() - busy_ms;
 }

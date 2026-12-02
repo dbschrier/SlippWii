@@ -277,10 +277,13 @@ static int answer_one(u8 *scratch, u32 read_most)
 
 /* Out of a match: as many requests as come within MENU_BUDGET_MS, at full size. In a match (when
  * served there at all): one piece of MATCH_PIECE bytes, at most every MATCH_GAP_MS (a refresh),
- * so a transfer is a fixed small load beside the game's own sends, whatever the computer asks. */
+ * and only once the game has been quiet for MATCH_QUIET_MS: no frame waiting for an opponent and
+ * none ahead of an opponent's input (when a rollback may follow). A busy stretch stops it, a
+ * quiet one lets it go on: a transfer is never more than a small load, and never then. */
 #define MENU_BUDGET_MS 8
 #define MATCH_PIECE 4096
 #define MATCH_GAP_MS 16
+#define MATCH_QUIET_MS 500	/* since the game last waited or ran ahead of an input (so_exi_quiet_ms) */
 
 void SlippiFileServeTick(u8 *scratch, u32 scratch_size)
 {
@@ -300,7 +303,9 @@ void SlippiFileServeTick(u8 *scratch, u32 scratch_size)
 	if (scratch_size < SO_FS_SCRATCH_MOST)
 		return;
 	if (so_exi_in_match()) {
-		if (TimerDiffMs(last_match_piece) < MATCH_GAP_MS)
+		/* (a piece only after half a second with no wait and no frame ahead of an input: the game
+		 * first, the file at a match's pace when it is quiet) */
+		if (TimerDiffMs(last_match_piece) < MATCH_GAP_MS || so_exi_quiet_ms() < MATCH_QUIET_MS)
 			return;
 		if (answer_one(scratch, MATCH_PIECE) > 0)
 			last_match_piece = read32(HW_TIMER);

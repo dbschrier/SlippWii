@@ -97,5 +97,8 @@ int so_exi_game_running(void);
 /* Every player has picked: the game's files are about to load (until its first poll) */
 int so_exi_game_coming(void);
 int so_exi_in_match(void);
+/* ms since a match's frame last waited for an opponent or ran ahead of an opponent's input (a
+ * rollback may follow): the file service sends in a match only after a quiet stretch */
+u32 so_exi_quiet_ms(void);
 
 #endif
