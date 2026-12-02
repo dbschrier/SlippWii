@@ -76,18 +76,52 @@ class Wii:
             raise RuntimeError(STATUS.get(st, st))
         return struct.unpack('>II', p[:8])
 
-    def get(self, folder, name, dest, progress=None):
-        data, off, size = bytearray(), 0, None
+    def _send(self, kind, folder, number=0, name=''):
+        nb = name.encode('ascii')
+        body = bytes([kind, folder]) + struct.pack('>I', number) + bytes([len(nb)]) + nb
+        self.s.sendall(struct.pack('>I', len(body)) + body)
+
+    def _reply(self):
+        n = struct.unpack('>I', self._recv(4))[0]
+        r = self._recv(n)
+        return r[1], r[8 + r[7]:]
+
+    def get(self, folder, name, dest, progress=None, size=None, ahead=4, piece=16384):
+        """A file, with up to `ahead` pieces asked for at once (the Wii answers in order). A smaller
+        piece than asked (a match, paced) or a busy answer: the rest one piece at a time."""
+        data, off = bytearray(), 0
         t0 = time.time()
-        while size is None or off < size:
-            st, p = self.ask(READ, folder, off, name)
-            if st:
-                raise RuntimeError(f'{name}: {STATUS.get(st, st)}')
-            size, n = struct.unpack('>II', p[:8])
-            if n == 0:
-                break
-            data += p[8:8 + n]
-            off += n
+        if size is None:
+            size = next(s for n, s, _ in self.list(folder) if n == name)
+        while off < size:
+            asked = []
+            o = off
+            while len(asked) < ahead and o < size:
+                self._send(READ, folder, o, name)
+                asked.append(o)
+                o += piece
+            got_all = True
+            for at in asked:
+                st, p = self._reply()
+                if not got_all:
+                    continue
+                if st == 1:
+                    self.busy_waits += 1
+                    got_all = False
+                    continue
+                if st:
+                    raise RuntimeError(f'{name}: {STATUS.get(st, st)}')
+                fsize, n = struct.unpack('>II', p[:8])
+                size = fsize
+                if at != off:
+                    got_all = False
+                    continue
+                data += p[8:8 + n]
+                off += n
+                if n != piece and off < size:
+                    got_all = False
+            if not got_all:
+                time.sleep(0.05)
             if progress:
                 progress(name, off, size, time.time() - t0, self.busy_waits)
         if len(data) != size:
@@ -130,7 +164,7 @@ def main():
                   f'{done / max(took, 1e-6) / 1e6:5.2f} MB/s  busy waits {busy}', end='', flush=True)
 
         for name, _ in names:
-            size, took = w.get(f, name, out / name, progress)
+            size, took = w.get(f, name, out / name, progress, size=_)
             print()
             total_b += size
             total_t += took
