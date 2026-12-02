@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include <di/di.h>
 
 #include "menu.h"
+#include "announce.h"
 #include "../../common/include/CommonConfigStrings.h"
 #include "../../common/config/MeleeCodes.h"
 #include "ff_utf8.h"
@@ -1796,6 +1797,7 @@ static int Menu_GameSelection(void)
 	{
 		VIDEO_WaitVSync();
 		FPAD_Update();
+		SlippWii_AnnounceTick();	// (SlippWii: the SlippWii Launcher finds this Wii here too)
 		if(Shutdown) LoaderShutdown();
 		if (SlippWiiMenuTest && ++menuTestFrames > 1500)
 			ExitToLoader(0);	// tests: 25 s of the page, then out

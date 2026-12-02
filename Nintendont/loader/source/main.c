@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "font.h"
 #include "FPad.h"
 #include "menu.h"
+#include "announce.h"
 #include "update.h"
 #include "luckystats.h"
 #include "accounts.h"
@@ -824,6 +825,7 @@ int main(int argc, char **argv)
 	if(!(ncfg->Config & NIN_CFG_AUTO_BOOT))
 	{
 		SaveSettings = Menu_DeviceSelection();
+		SlippWii_AnnounceStop();	// (before Melee: its kernel announces the Wii from here)
 	}
 	// Otherwise, autoboot
 	else
