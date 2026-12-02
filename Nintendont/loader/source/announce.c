@@ -41,12 +41,14 @@ void SlippWii_AnnounceTick(void)
 		return;
 	if (!started) {
 		started = 1;
-		if (net_get_status() != 0)	/* (already up: Lucky Stats or Check for Updates started it) */
+		/* (not if it is up or starting already: Lucky Stats or Check for Updates started it) */
+		if (net_get_status() != -EBUSY && !(net_get_status() >= 0 && net_gethostip() != 0))
 			net_init_async(NULL, NULL);
 		last = gettime();
 		return;
 	}
-	if (net_get_status() != 0 || net_gethostip() == 0 || ms_since(last) < EVERY_MS)
+	/* (up: a status of 0 or more and an address, as Check for Updates takes it, update.c) */
+	if (net_get_status() < 0 || net_gethostip() == 0 || ms_since(last) < EVERY_MS)
 		return;
 	last = gettime();
 	memset(&to, 0, sizeof(to));
