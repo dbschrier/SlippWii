@@ -105,6 +105,16 @@ int so_fs_parse(const u8 *body, u32 len, SoFsRequest *req);
 /* CRC-32 (IEEE 802.3, as zlib's) of `len` bytes, going on from `crc` (0 to start) */
 u32 so_fs_crc32(u32 crc, const u8 *p, u32 len);
 
+/* The mirror's next send: how many bytes (0: not now). In a match, a mirror that is behind (one
+ * connecting mid-game is sent the game so far) catches up in small pieces, one every 16 ms: sent
+ * 25 KB at a time back to back, it held the game's own sends up to 246 ms (2026-12-02, two
+ * launcher restarts mid-match: 25 and 16 stalls). Live (less than 4 KB behind), and outside a
+ * match, as before: everything there is, up to `most`. */
+#define SO_MIRROR_BEHIND	4096
+#define SO_MIRROR_PIECE		2048
+#define SO_MIRROR_EVERY_MS	16
+u32 so_mirror_piece(int in_match, u32 behind, u32 since_last_ms, u32 most);
+
 /* 1 when `name` may be served from `folder`: a plain name, the folder's extension. */
 int so_fs_name_ok(int folder, const char *name);
 

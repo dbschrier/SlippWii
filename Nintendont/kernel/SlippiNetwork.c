@@ -7,6 +7,7 @@
 #include "SlippiDebug.h"
 #include "SlippiMemory.h"
 #include "SlippiCommunication.h"
+#include "slippi_online/so_fileserve.h"
 #include "SlippiFileServe.h"
 
 #include "common.h"
@@ -532,8 +533,15 @@ s32 handleFileTransfer()
 		TimerDiffMs(client.timestamp) < so_client_config()->multi_stream)
 		return 0;
 
+	// (SlippWii: in a match, a mirror catching up goes in small paced pieces: so_mirror_piece)
+	u64 writePos = SlippiRestoreReadPos();
+	u32 behind = writePos > client.cursor ? (u32)(writePos - client.cursor) : 0;
+	u32 most = so_mirror_piece(gameState.inGame, behind, TimerDiffMs(client.timestamp), READ_BUF_SIZE);
+	if (!most)
+		return 0;
+
 	// Read some bytes into the local buffer
-	SlpMemError err = SlippiMemoryRead(&reader, readBuf, READ_BUF_SIZE, client.cursor);
+	SlpMemError err = SlippiMemoryRead(&reader, readBuf, most, client.cursor);
 	if (err)
 	{
 		// On an overflow read, reset to the write cursor

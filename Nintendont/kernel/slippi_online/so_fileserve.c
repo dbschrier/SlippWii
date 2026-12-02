@@ -261,3 +261,12 @@ u32 so_fs_crc32(u32 crc, const u8 *p, u32 len)
 	}
 	return ~crc;
 }
+
+u32 so_mirror_piece(int in_match, u32 behind, u32 since_last_ms, u32 most)
+{
+	if (!in_match || behind <= SO_MIRROR_BEHIND)
+		return most;
+	if (since_last_ms < SO_MIRROR_EVERY_MS)
+		return 0;
+	return most < SO_MIRROR_PIECE ? most : SO_MIRROR_PIECE;
+}

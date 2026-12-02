@@ -368,8 +368,23 @@ static void test_fileserve_check(void)
 	card_quiet = 1;
 }
 
+static void test_mirror_pacing(void)
+{
+	/* outside a match, and live in one: everything there is, at once */
+	CHECK(so_mirror_piece(0, 900000, 0, 25000) == 25000);
+	CHECK(so_mirror_piece(1, 784, 0, 25000) == 25000);
+	CHECK(so_mirror_piece(1, SO_MIRROR_BEHIND, 0, 25000) == 25000);
+	/* catching up in a match: small pieces, paced */
+	CHECK(so_mirror_piece(1, 1500000, 3, 25000) == 0);
+	CHECK(so_mirror_piece(1, 1500000, 16, 25000) == SO_MIRROR_PIECE);
+	CHECK(so_mirror_piece(1, 1500000, 400, 1000) == 1000);
+	/* 2 minutes of a game (about 1.5 MB) caught up in under 15 s */
+	CHECK(1500000 / SO_MIRROR_PIECE * SO_MIRROR_EVERY_MS < 15000);
+}
+
 void test_fileserve(void)
 {
+	test_mirror_pacing();
 	test_fileserve_check();
 	test_fileserve_in_progress();
 	test_fileserve_wire();
