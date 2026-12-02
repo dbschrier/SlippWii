@@ -11,91 +11,124 @@
  * as the kernel's), then SlippWii's part: "SLPWII", a format (1), the file service's protocol (0:
  * none here yet), the state (1: the menu), SlippWii's version (12).
  *
- * The network starts in the background when the game list first shows (as Check for Updates
- * starts it, but without waiting), so the menu is never held up; nothing is sent until it is up. */
+ * All of it on a thread of its own, started when the game list first shows: the network started as
+ * Check for Updates starts it (SlippWii_NetworkStart, update.c), then an announcement every 2 s.
+ * The menu never waits for it; starting Melee stops it at once (the start is cancelled if it is
+ * still under way). (A first version started the network itself from the menu's frames and never
+ * got an address on the Wii, 2026-12-02.) */
 #include <gccore.h>
 #include <network.h>
 #include <string.h>
 #include <errno.h>
-#include <ogc/lwp_watchdog.h>
+#include <unistd.h>
 
 #include "global.h"
 #include "announce.h"
+#include "update.h"
 #include "../../common/include/Metadata.h"
 
 #define PORT 20582
 #define EVERY_MS 2000
 
-static int started, failed, fails;
-int SlippWii_AnnounceStartedNet;	/* (update.c: the network is being started here; not again) */
-static s32 sock = -1;
-static s64 last;
+static lwp_t thread = LWP_THREAD_NULL;
+static volatile int stop;
+static u8 stack[16 * 1024] ATTRIBUTE_ALIGN(32);
 
-static u32 ms_since(s64 t) { return (u32)ticks_to_millisecs(diff_ticks(t, gettime())); }
+/* (for a test build's status line) */
+volatile int SlippWii_AnnounceStage, SlippWii_AnnounceSent, SlippWii_AnnounceErr;
 
-void SlippWii_AnnounceTick(void)
+static int stopping(void) { return stop; }
+
+static void *run(void *arg)
 {
-	static u8 msg[69];
+	static u8 msg[69] ATTRIBUTE_ALIGN(32);
 	struct sockaddr_in to;
-	u32 on = 1;
-	if (failed)
-		return;
-	if (!started) {
-		started = 1;
-		/* (not if it is up already: Lucky Stats or Check for Updates started it. Not "busy" either:
-		 * libogc says busy before anything has started it, and on 2026-12-02 taking that for
-		 * "being started" left the menu with no network at all) */
-		if (net_gethostip() == 0) {
-			net_init_async(NULL, NULL);
-			SlippWii_AnnounceStartedNet = 1;
+	s32 sock = -1, res;
+	int tries, i;
+	(void)arg;
+
+	/* (IOS may not have its network ready yet when the list first shows: -ENETDOWN on 2026-12-02.
+	 * So a failed start is tried again 3 s later, 10 times at most.) */
+	for (tries = 0;; tries++) {
+		SlippWii_AnnounceStage = 1;
+		res = SlippWii_NetworkStart(stopping);
+		if (res >= 0)
+			break;
+		SlippWii_AnnounceErr = res;
+		if (stop || tries >= 9) {
+			SlippWii_AnnounceStage = 9;
+			return NULL;
 		}
-		last = gettime();
-		return;
+		SlippWii_AnnounceStage = 8;
+		for (i = 0; i < 60 && !stop; i++)
+			usleep(50 * 1000);
 	}
-	/* (up: a status of 0 or more and an address, as Check for Updates takes it, update.c) */
-	if (net_get_status() < 0 || net_gethostip() == 0 || ms_since(last) < EVERY_MS)
-		return;
-	last = gettime();
-	memset(&to, 0, sizeof(to));
-	to.sin_family = AF_INET;
-	to.sin_port = htons(PORT);
-	to.sin_addr.s_addr = INADDR_BROADCAST;
-	if (sock < 0) {
-		/* As the kernel's announcement does (SlippiNetworkBroadcast.c), which works on IOS: the
-		 * socket connected to the broadcast address, then sent on. (SO_BROADCAST is asked for, but
-		 * IOS need not know it: on 2026-12-02 requiring it left the menu silent.) */
-		sock = net_socket(PF_INET, SOCK_DGRAM, IPPROTO_IP);
-		if (sock < 0) {
-			sock = -1;
-			return;	/* (tried again in 2 s) */
-		}
-		net_setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
-		if (net_connect(sock, (struct sockaddr *)&to, sizeof(to)) < 0) {
-			if (++fails >= 5)
-				failed = 1;	/* (no broadcast here: nothing more is tried this boot) */
-			SlippWii_AnnounceStop();
-			return;
-		}
-	}
+	SlippWii_AnnounceStage = 2;
+
 	memset(msg, 0, sizeof(msg));
 	memcpy(msg, "SLPWII_MNU", 10);
-	if (net_get_mac_address(msg + 10) < 0)
-		return;
+	net_get_mac_address(msg + 10);
 	strncpy((char *)msg + 16, slippi_settings->nickname, 31);
 	memcpy(msg + 48, "SLPWII", 6);
 	msg[54] = 1;	/* the format */
 	msg[55] = 0;	/* no file service in the menu yet */
 	msg[56] = 1;	/* the menu */
 	strncpy((char *)msg + 57, SLIPPWII_VERSION, 11);
-	if (net_send(sock, msg, sizeof(msg), 0) < 0)
-		SlippWii_AnnounceStop();	/* (a new socket in 2 s) */
+
+	memset(&to, 0, sizeof(to));
+	to.sin_family = AF_INET;
+	to.sin_port = htons(PORT);
+	to.sin_addr.s_addr = INADDR_BROADCAST;
+
+	while (!stop) {
+		if (sock < 0) {
+			/* As the kernel's announcement does (SlippiNetworkBroadcast.c), which works on IOS:
+			 * the socket connected to the broadcast address, then sent on */
+			u32 on = 1;
+			sock = net_socket(PF_INET, SOCK_DGRAM, IPPROTO_IP);
+			if (sock >= 0) {
+				net_setsockopt(sock, SOL_SOCKET, SO_BROADCAST, &on, sizeof(on));
+				if ((res = net_connect(sock, (struct sockaddr *)&to, sizeof(to))) < 0) {
+					SlippWii_AnnounceErr = res;
+					net_close(sock);
+					sock = -1;
+				}
+			} else {
+				SlippWii_AnnounceErr = sock;
+			}
+		}
+		if (sock >= 0) {
+			SlippWii_AnnounceStage = 3;
+			if ((res = net_send(sock, msg, sizeof(msg), 0)) >= 0) {
+				SlippWii_AnnounceSent++;
+			} else {
+				SlippWii_AnnounceErr = res;
+				net_close(sock);
+				sock = -1;
+			}
+		}
+		for (res = 0; res < EVERY_MS / 50 && !stop; res++)
+			usleep(50 * 1000);
+	}
+	if (sock >= 0)
+		net_close(sock);
+	return NULL;
+}
+
+void SlippWii_AnnounceTick(void)
+{
+	if (thread != LWP_THREAD_NULL)
+		return;
+	stop = 0;
+	if (LWP_CreateThread(&thread, run, NULL, stack, sizeof(stack), 40) < 0)
+		thread = LWP_THREAD_NULL;
 }
 
 void SlippWii_AnnounceStop(void)
 {
-	if (sock >= 0)
-		net_close(sock);
-	sock = -1;
-	if (started && net_get_status() == -EBUSY)
-		net_deinit();	/* (still starting: not left running into Melee, as Lucky Stats does) */
+	if (thread == LWP_THREAD_NULL)
+		return;
+	stop = 1;
+	LWP_JoinThread(thread, NULL);
+	thread = LWP_THREAD_NULL;
 }
