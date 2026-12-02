@@ -233,14 +233,37 @@ static int readable(int sock)
 	return poll(top_fd, p, 1, 0) >= 0 && (p[0].revents & POLLIN);
 }
 
-/* all of `len` bytes, or < 0 (the computer has gone); sending when `out` */
+/* Room to send now (or within `ms`): a send is never left to block in IOS, which sends one at a
+ * time, so a computer that stops reading could otherwise hold up the game's own sends behind it */
+static int writable(int sock, int ms)
+{
+	STACK_ALIGN(struct pollsd, p, 1, 32);
+	p[0].socket = sock;
+	p[0].events = POLLOUT;
+	p[0].revents = 0;
+	return poll(top_fd, p, 1, ms) >= 0 && (p[0].revents & POLLOUT);
+}
+
+#define SEND_WAIT_MS 100	/* the most a send waits for room before the computer is dropped */
+#define SEND_CHUNK_MATCH 2048	/* within a socket's low-water room: a send in a match never waits */
+#define SEND_CHUNK 16384
+
+/* all of `len` bytes, or < 0 (the computer has gone, or stopped reading); sending when `out` */
 static int transfer(u8 *buf, u32 len, int out)
 {
 	u32 done = 0;
 	int idle = 0;
+	u32 chunk = so_exi_in_match() ? SEND_CHUNK_MATCH : SEND_CHUNK;
 	while (done < len) {
-		s32 n = out ? sendto(top_fd, fs_client, buf + done, len - done, 0)
-			    : recvfrom(top_fd, fs_client, buf + done, len - done, 0);
+		s32 n;
+		if (out) {
+			u32 m = len - done < chunk ? len - done : chunk;
+			if (!writable(fs_client, SEND_WAIT_MS))
+				return -1;
+			n = sendto(top_fd, fs_client, buf + done, m, 0);
+		} else {
+			n = recvfrom(top_fd, fs_client, buf + done, len - done, 0);
+		}
 		if (n < 0 || (n == 0 && (out || ++idle > 50)))
 			return -1;
 		done += (u32)n;
