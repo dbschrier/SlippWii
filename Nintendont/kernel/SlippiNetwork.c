@@ -28,7 +28,7 @@
 // Size of our local read buffer. This is the max amount of bytes we are willing to read from
 // SlippiMemory
 #define READ_BUF_SIZE	MAX_TX_SIZE
-#define CLIENT_MSG_BUF_SIZE 1024
+#define CLIENT_MSG_BUF_SIZE 512	/* (a mirroring PC's handshake is about 80 bytes; SlippWii: 512, for kernel memory) */
 
 #define THREAD_CYCLE_TIME_MS	1	// Thread loop interval (ms)
 #define HANDSHAKE_TIMEOUT_MS	5000	// Handshake timeout (ms)
