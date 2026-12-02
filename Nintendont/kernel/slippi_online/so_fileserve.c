@@ -93,7 +93,7 @@ void so_fs_handle(const SoFileOps *ops, const SoFsRequest *req, SoFsEntry *entri
 	reply->number = req->number;
 	memcpy(reply->name, req->name, sizeof(reply->name));
 
-	if (!dir || req->kind < SO_FS_REQ_LIST || req->kind > SO_FS_REQ_SPACE) {
+	if (!dir || req->kind < SO_FS_REQ_LIST || req->kind > SO_FS_REQ_CHECK) {
 		reply->status = SO_FS_REFUSED;
 		return;
 	}
@@ -136,6 +136,24 @@ void so_fs_handle(const SoFileOps *ops, const SoFsRequest *req, SoFsEntry *entri
 		memcpy(path, dir, dl);
 		path[dl] = '/';
 		memcpy(path + dl + 1, req->name, nl + 1);
+	}
+	if (req->kind == SO_FS_REQ_CHECK) {
+		/* (the whole file, a buffer at a time: only when the card may be used, as every request) */
+		u32 off = 0, crc = 0;
+		for (;;) {
+			int got = ops->read_at(req->folder, path, off, data, data_size, &reply->file_size);
+			if (got < 0) {
+				reply->status = got == -1 ? SO_FS_NOT_FOUND : SO_FS_FAILED;
+				return;
+			}
+			if (!got)
+				break;
+			crc = so_fs_crc32(crc, data, (u32)got);
+			off += (u32)got;
+		}
+		reply->crc = crc;
+		reply->status = off == reply->file_size ? SO_FS_OK : SO_FS_FAILED;
+		return;
 	}
 	if (req->kind == SO_FS_REQ_READ) {
 		int got = ops->read_at(req->folder, path, req->number, data, data_size, &reply->file_size);
@@ -204,6 +222,9 @@ u32 so_fs_serve(const SoFileOps *ops, const u8 *body, u32 len, u8 *scratch, u32 
 			m += put32(data + m, entries[i].size);
 			data[m++] = entries[i].flags;
 		}
+	} else if (r.status == SO_FS_OK && r.kind == SO_FS_REQ_CHECK) {
+		n += put32(head + n, r.crc);
+		n += put32(head + n, r.file_size);
 	} else if (r.status == SO_FS_OK && r.kind == SO_FS_REQ_SPACE) {
 		n += put32(head + n, r.free_kb);
 		n += put32(head + n, r.total_kb);
@@ -212,4 +233,18 @@ u32 so_fs_serve(const SoFileOps *ops, const u8 *body, u32 len, u8 *scratch, u32 
 	*out = data - n;
 	memcpy(*out, head, n);
 	return n + m;
+}
+
+u32 so_fs_crc32(u32 crc, const u8 *p, u32 len)
+{
+	/* (bitwise: no 1 KB table in the kernel's tight memory; a 3 MB replay in a fraction of a second) */
+	u32 i;
+	int k;
+	crc = ~crc;
+	for (i = 0; i < len; i++) {
+		crc ^= p[i];
+		for (k = 0; k < 8; k++)
+			crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1)));
+	}
+	return ~crc;
 }

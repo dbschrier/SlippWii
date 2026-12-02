@@ -331,8 +331,31 @@ static void test_fileserve_in_progress(void)
 	CHECK_INT(r.status, SO_FS_OK);
 }
 
+/* the check: the CRC-32 of the whole file, as zlib's ("123456789" is 0xCBF43926), read in pieces */
+static void test_fileserve_check(void)
+{
+	SoFsReply r;
+	int i;
+	for (i = 0; i < FILES; i++)
+		files[i].deleted = 0;
+	card_quiet = 1;
+	CHECK_INT(so_fs_crc32(0, (const u8 *)"123456789", 9), 0xCBF43926u);
+	CHECK_INT(so_fs_crc32(so_fs_crc32(0, (const u8 *)"1234", 4), (const u8 *)"56789", 5), 0xCBF43926u);
+	ask(SO_FS_REQ_CHECK, SO_FS_FOLDER_REPLAYS, 0, "Game_00224C004B76_20261201T001500.slp", &r);
+	CHECK_INT(r.status, SO_FS_OK);
+	CHECK_INT(r.file_size, 18);
+	CHECK_INT(r.crc, so_fs_crc32(0, (const u8 *)"SLPDATA-TWO-LONGER", 18));	/* (read 8 bytes at a time) */
+	ask(SO_FS_REQ_CHECK, SO_FS_FOLDER_LOGS, 0, "user.json", &r);
+	CHECK_INT(r.status, SO_FS_REFUSED);
+	card_quiet = 0;
+	ask(SO_FS_REQ_CHECK, SO_FS_FOLDER_REPLAYS, 0, "Game_00224C004B76_20261201T001500.slp", &r);
+	CHECK_INT(r.status, SO_FS_BUSY);
+	card_quiet = 1;
+}
+
 void test_fileserve(void)
 {
+	test_fileserve_check();
 	test_fileserve_in_progress();
 	test_fileserve_wire();
 	test_fileserve_names();

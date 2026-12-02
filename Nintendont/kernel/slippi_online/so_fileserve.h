@@ -33,7 +33,8 @@ enum {
 	SO_FS_REQ_LIST = 10,	/* folder, start: up to SO_FS_LIST_MOST names from the start-th */
 	SO_FS_REQ_READ = 11,	/* folder, offset, name: up to the buffer's size from offset */
 	SO_FS_REQ_DELETE = 12,	/* folder, name */
-	SO_FS_REQ_SPACE = 13	/* folder: the free and whole space of its drive, in KB */
+	SO_FS_REQ_SPACE = 13,	/* folder: the free and whole space of its drive, in KB */
+	SO_FS_REQ_CHECK = 14	/* folder, name: the file's CRC-32 (IEEE) and size, read whole; never in a match */
 };
 
 /* An entry's flags */
@@ -84,12 +85,15 @@ typedef struct SoFsReply {
 	u32 entry_count, total;
 	/* a read: the bytes (in the caller's buffer) and the whole file's size */
 	u32 data_len, file_size;
-	/* space: the drive's, in KB */
-	u32 free_kb, total_kb;
+	/* space: the drive's, in KB; check: the file's CRC-32 (and its size in file_size) */
+	u32 free_kb, total_kb, crc;
 } SoFsReply;
 
 /* Reads a request from `body` (after the message's header); 0, or < 0 when it is malformed. */
 int so_fs_parse(const u8 *body, u32 len, SoFsRequest *req);
+
+/* CRC-32 (IEEE 802.3, as zlib's) of `len` bytes, going on from `crc` (0 to start) */
+u32 so_fs_crc32(u32 crc, const u8 *p, u32 len);
 
 /* 1 when `name` may be served from `folder`: a plain name, the folder's extension. */
 int so_fs_name_ok(int folder, const char *name);
@@ -105,7 +109,8 @@ void so_fs_handle(const SoFileOps *ops, const SoFsRequest *req, SoFsEntry *entri
  * (4 bytes), the name (1 byte of length, its bytes); then for a list the folder's total (4 bytes),
  * the count here (1 byte) and each entry (1 byte of length, the name, its size in 4 bytes, its
  * flags in 1); for a read the file's size (4 bytes), the bytes here (4 bytes) and those bytes; for
- * space the free and the whole space in KB (4 bytes each). 0: a malformed request
+ * space the free and the whole space in KB (4 bytes each); for a check the file's CRC-32 and size (4
+ * bytes each). 0: a malformed request
  * (hang up). `scratch` needs SO_FS_SCRATCH_MOST bytes; a read gives at most SO_FS_READ_MOST. */
 #define SO_FS_HEAD_ROOM 96
 #define SO_FS_READ_MOST 16384
