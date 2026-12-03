@@ -14,7 +14,14 @@ on:
     paths: ["launcher/**", ".github/workflows/launcher.yml"]
   release:
     types: [published]
+  # (by hand, from the Actions tab: release_tag set, the installers built from the chosen branch
+  # go on that existing release, its tag untouched)
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Attach the installers to this existing release (e.g. v1.9.0); empty: build only"
+        required: false
+        default: ""
 
 concurrency:
   group: launcher-${{ github.event_name }}-${{ github.ref }}
@@ -86,7 +93,7 @@ jobs:
 
   release:
     name: Attach the installers to the release
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -97,6 +104,7 @@ jobs:
       - name: Upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.release_tag }}
         run: |
           ls -la artifacts
-          gh release upload "${{ github.event.release.tag_name }}" artifacts/* --clobber --repo "${{ github.repository }}"
+          gh release upload "$TAG" artifacts/* --clobber --repo "${{ github.repository }}"
