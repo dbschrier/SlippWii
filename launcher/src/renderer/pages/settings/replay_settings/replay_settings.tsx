@@ -6,6 +6,7 @@ import { useDolphinStore } from "@/lib/dolphin/use_dolphin_store";
 import { useExtraSlpPaths, useRootSlpPath, useSpectateSlpPath } from "@/lib/hooks/use_settings";
 
 import { SettingItem } from "../setting_item_section";
+import { KeepSpectatedToggle } from "./keep_spectated_toggle";
 import { NetplayReplayToggles } from "./netplay_replay_toggle";
 import { ReplaySettingsMessages as Messages } from "./replay_settings.messages";
 
@@ -18,6 +19,7 @@ export const ReplaySettings = React.memo(() => {
   return (
     <div>
       <NetplayReplayToggles />
+      <KeepSpectatedToggle />
       <SettingItem name={Messages.rootSlpFolder()} description={Messages.rootSlpFolderDescription()}>
         <PathInput
           disabled={netplayDolphinOpen}

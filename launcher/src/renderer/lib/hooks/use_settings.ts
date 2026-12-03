@@ -98,6 +98,7 @@ export const useEnableLocationAccess = () => useSetting("enableLocationAccess");
 export const useEnableRankDisplay = () => useSetting("enableRankDisplay");
 
 export const useEnableConsoleAutoConnect = () => useSetting("enableConsoleAutoConnect");
+export const useKeepSpectatedGames = () => useSetting("keepSpectatedGames");
 
 export const useDolphinBeta = (dolphinType: DolphinLaunchType) => {
   const netplayBeta = useSettingsStore((state) => state.settings.useNetplayBeta);

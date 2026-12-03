@@ -73,6 +73,9 @@ export interface SettingsSchema {
 
   // Console mirror settings
   enableConsoleAutoConnect: boolean;
+
+  // SlippWii: keep the games watched with Spectate (off: in a temporary folder, deleted as they end)
+  keepSpectatedGames: boolean;
 }
 
 /**

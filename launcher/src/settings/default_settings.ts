@@ -40,6 +40,7 @@ export const defaultAppSettings: AppSettings = {
     spectateRemoteControlPort: 49809,
     enableRankDisplay: true,
     enableConsoleAutoConnect: true,
+    keepSpectatedGames: true,
   },
   netplayPromotedToStable: false,
   playbackPromotedToStable: false,

@@ -2,6 +2,7 @@ import type { DolphinManager } from "@dolphin/manager";
 import type { SettingsManager } from "@settings/settings_manager";
 import { FRIENDS_FOLDER } from "@wii_storage/layout";
 import fs from "fs";
+import os from "os";
 import path from "path";
 
 import {
@@ -55,13 +56,33 @@ export default function setupShareIpc({
 
   const safe = (s: string) => s.replace(/[^A-Za-z0-9 _.-]/g, "").trim() || "Wii";
 
+  // Games watched with Spectate: kept in Friends/<Wii>, or (Keep games I spectate off) in a
+  // temporary folder, each deleted when the next game begins and all when spectating stops
+  const tempRoot = path.join(os.tmpdir(), "slippwii-spectate");
+  void fs.promises.rm(tempRoot, { recursive: true, force: true }).catch(() => undefined); // (left from before)
+  const temporary = new Map<string, string[]>(); // by the friend's Wii: its games here, temporary
+  const dropTemporary = async (wii: string, keepLast = false) => {
+    const files = temporary.get(wii) ?? [];
+    const drop = keepLast ? files.slice(0, -1) : files;
+    await Promise.all(drop.map((f) => fs.promises.rm(f, { force: true }).catch(() => undefined)));
+    temporary.set(wii, keepLast ? files.slice(-1) : []);
+  };
+
   ipc_joinBegin.main!.handle(async ({ wiiName, gameName }) => {
-    const dir = path.join(settingsManager.get().settings.rootSlpPath, "SlippWii", FRIENDS_FOLDER, safe(wiiName));
+    const keep = settingsManager.get().settings.keepSpectatedGames ?? true;
+    const dir = keep
+      ? path.join(settingsManager.get().settings.rootSlpPath, "SlippWii", FRIENDS_FOLDER, safe(wiiName))
+      : path.join(tempRoot, safe(wiiName));
     await fs.promises.mkdir(dir, { recursive: true });
     const file = path.join(dir, safe(gameName).endsWith(".slp") ? safe(gameName) : `${safe(gameName)}.slp`);
     const out = new FileAssembler(file);
     await out.open();
     joined.set(file, out);
+    if (!keep) {
+      // (the game before: Dolphin has moved on from it)
+      temporary.set(safe(wiiName), [...(temporary.get(safe(wiiName)) ?? []), file]);
+      await dropTemporary(safe(wiiName), true);
+    }
     return { path: file };
   });
 
@@ -78,6 +99,8 @@ export default function setupShareIpc({
 
   ipc_joinClose.main!.handle(async ({ wiiName }) => {
     dolphinManager.closePlaybackDolphin(`join-${safe(wiiName)}`);
+    // (spectating stopped: its temporary games go, after Dolphin has let go of them)
+    setTimeout(() => void dropTemporary(safe(wiiName)), 2000);
     return {};
   });
 
