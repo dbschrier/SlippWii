@@ -8,5 +8,5 @@ export const InitializeAppMessages = {
   playbackDolphin: () => "Playback Dolphin",
   updatedToVersion: (version: string) => `SlippWii Launcher has been updated to version {0}`,
   updateFailed: (version: string) =>
-    `Auto-update to version {0} failed. Try manually downloading the latest version from slippi.gg.`,
+    `The update to version {0} did not install. Download it from github.com/dbschrier/SlippWii/releases.`,
 };
