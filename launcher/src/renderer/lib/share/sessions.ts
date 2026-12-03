@@ -1,0 +1,348 @@
+import { codeKindOf, decodeCode, encodeCode } from "@share/codes";
+import type { Control } from "@share/protocol";
+import { packChunk, parseControl, unpackChunk } from "@share/protocol";
+import { create } from "zustand";
+
+import { useConsoleDiscoveryStore } from "@/lib/hooks/use_console_discovery";
+
+/**
+ * Share (a friend far away watches your Wii) and Join (you watch a friend's), peer to peer: the
+ * two launchers connect directly (WebRTC), after swapping two codes; no server carries the game.
+ * A public STUN server only tells each side its address on the internet (no game data, no account).
+ * Sessions live here, not in a panel: closing the panel does not stop a share.
+ */
+
+const ICE: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+const BUFFER_MOST = 4 * 1024 * 1024; // (pieces wait while this much is still unsent)
+
+export type ShareState =
+  | { stage: "code"; code: string } // waiting for the friend's Join code
+  | { stage: "connecting" }
+  | { stage: "live"; watching: boolean }
+  | { stage: "failed"; reason: string }
+  | { stage: "stopped" };
+
+export type JoinState =
+  | { stage: "code"; code: string } // send this Join code back
+  | { stage: "connecting" }
+  | { stage: "watching"; wii: string; game?: string }
+  | { stage: "failed"; reason: string }
+  | { stage: "stopped" };
+
+type Store = {
+  shares: Record<string, ShareState>; // by the Wii's IP
+  join: JoinState | null;
+  /** the watch panel: open, with an invite already in it (copied, and noticed) */
+  joinPanel: { open: boolean; invite?: string; wii?: string };
+  /** the latest invite made, for a reply noticed on the clipboard */
+  lastInviteIp: string | null;
+};
+
+export const useShareStore = create<Store>(() => ({
+  shares: {},
+  join: null,
+  joinPanel: { open: false },
+  lastInviteIp: null,
+}));
+
+export const openJoinPanel = (invite?: string, wii?: string) =>
+  useShareStore.setState({ joinPanel: { open: true, invite, wii } });
+export const closeJoinPanel = () => useShareStore.setState({ joinPanel: { open: false } });
+const setShare = (ip: string, s: ShareState) => useShareStore.setState((st) => ({ shares: { ...st.shares, [ip]: s } }));
+const setJoin = (s: JoinState | null) => useShareStore.setState({ join: s });
+
+const unreachable =
+  "Couldn't connect directly: one of your networks blocks it (some hotspots, school or office networks). Share your screen instead.";
+
+/** Waits until the connection description has all its addresses (no trickling: it goes in a code) */
+function gathered(pc: RTCPeerConnection, ms = 5000): Promise<void> {
+  if (pc.iceGatheringState === "complete") {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    pc.addEventListener("icegatheringstatechange", () => {
+      if (pc.iceGatheringState === "complete") {
+        clearTimeout(t);
+        resolve();
+      }
+    });
+  });
+}
+
+const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+
+// ---- Share -------------------------------------------------------------------------------------
+
+type ShareSession = { pc: RTCPeerConnection; stop: () => void };
+const shareSessions = new Map<string, ShareSession>();
+
+/** Starts sharing a connected Wii: the Share code to send is in the store when ready */
+export async function startShare(ip: string, wiiName: string): Promise<void> {
+  stopShare(ip);
+  const pc = new RTCPeerConnection({ iceServers: ICE });
+  const dc = pc.createDataChannel("slippwii-share", { ordered: true });
+  dc.binaryType = "arraybuffer";
+  dc.bufferedAmountLowThreshold = BUFFER_MOST / 4;
+  const share = window.electron.share;
+  let followId: string | null = null;
+  let followedPath: string | null = null;
+  const cleanups: (() => void)[] = [];
+
+  const send = async (data: string | ArrayBuffer) => {
+    while (dc.readyState === "open" && dc.bufferedAmount > BUFFER_MOST) {
+      await new Promise((resolve) => dc.addEventListener("bufferedamountlow", resolve, { once: true }));
+    }
+    if (dc.readyState === "open") {
+      dc.send(data as any);
+    }
+  };
+  const control = (m: Control) => void send(JSON.stringify(m));
+
+  // the game being played: a new file each game (the mirror's), followed as it grows
+  const follow = async (path: string | null | undefined) => {
+    if (path === followedPath) {
+      return;
+    }
+    if (followId) {
+      await share.stopFollowing(followId);
+      followId = null;
+      control({ t: "end" });
+    }
+    followedPath = path ?? null;
+    if (path) {
+      control({ t: "game", name: path.split(/[\\/]/).pop()! });
+      followId = await share.follow(path, 0);
+    }
+  };
+  cleanups.push(
+    share.onChunk((c) => {
+      if (c.id === followId) {
+        void send(packChunk(c.offset, fromBase64(c.data)));
+      }
+    }),
+  );
+
+  dc.onopen = () => {
+    setShare(ip, { stage: "live", watching: true });
+    control({ t: "hello", wii: wiiName, app: "SlippWii Launcher" });
+    void follow(useConsoleDiscoveryStore.getState().connectedConsoles[ip]?.filePath);
+    cleanups.push(useConsoleDiscoveryStore.subscribe((st) => void follow(st.connectedConsoles[ip]?.filePath)));
+  };
+  dc.onclose = () => {
+    if (shareSessions.has(ip)) {
+      setShare(ip, { stage: "live", watching: false });
+    }
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === "failed") {
+      setShare(ip, { stage: "failed", reason: unreachable });
+    }
+  };
+
+  const stop = () => {
+    cleanups.forEach((c) => c());
+    if (followId) {
+      void share.stopFollowing(followId);
+    }
+    pc.close();
+  };
+  shareSessions.set(ip, { pc, stop });
+
+  await pc.setLocalDescription(await pc.createOffer());
+  await gathered(pc);
+  const code = await encodeCode("share", pc.localDescription!, wiiName);
+  noticed.add(code);
+  await navigator.clipboard.writeText(code).catch(() => undefined);
+  setShare(ip, { stage: "code", code });
+  useShareStore.setState({ lastInviteIp: ip });
+}
+
+/** The friend's Join code: the two launchers connect */
+export async function acceptJoinCode(ip: string, joinCode: string): Promise<void> {
+  const session = shareSessions.get(ip);
+  if (!session) {
+    throw new Error("Press Share again");
+  }
+  const answer = await decodeCode("join", joinCode);
+  setShare(ip, { stage: "connecting" });
+  await session.pc.setRemoteDescription(answer);
+}
+
+export function stopShare(ip: string) {
+  shareSessions.get(ip)?.stop();
+  shareSessions.delete(ip);
+  setShare(ip, { stage: "stopped" });
+}
+
+// ---- Join --------------------------------------------------------------------------------------
+
+let joinSession: { pc: RTCPeerConnection; stop: () => void } | null = null;
+
+/** Joins with a friend's Share code: the Join code to send back is in the store when ready */
+export async function startJoin(shareCode: string): Promise<void> {
+  stopJoin();
+  const offer = await decodeCode("share", shareCode);
+  const pc = new RTCPeerConnection({ iceServers: ICE });
+  const share = window.electron.share;
+  let wii = "a friend's Wii";
+  let file: string | null = null;
+  let watching = false;
+  // messages handled one after another, in the order they came
+  let chain: Promise<unknown> = Promise.resolve();
+
+  const handle = async (data: string | ArrayBuffer) => {
+    if (typeof data === "string") {
+      const m = parseControl(data);
+      if (m?.t === "hello") {
+        wii = m.wii;
+        setJoin({ stage: "watching", wii });
+      } else if (m?.t === "game") {
+        if (file) {
+          await share.joinEnd(file);
+        }
+        file = await share.joinBegin(wii, m.name);
+        watching = false;
+        setJoin({ stage: "watching", wii, game: m.name });
+      } else if (m?.t === "end" && file) {
+        await share.joinEnd(file);
+        file = null;
+      }
+      return;
+    }
+    if (!file) {
+      return;
+    }
+    const { offset, bytes } = unpackChunk(data);
+    let s = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    await share.joinWrite(file, offset, btoa(s));
+    if (!watching) {
+      watching = true;
+      await share.joinWatch(file, wii);
+    }
+  };
+
+  pc.ondatachannel = (ev) => {
+    const dc = ev.channel;
+    dc.binaryType = "arraybuffer";
+    dc.onmessage = (e) => {
+      chain = chain.then(() => handle(e.data)).catch(() => undefined);
+    };
+    dc.onopen = () => setJoin({ stage: "watching", wii });
+    dc.onclose = () => {
+      if (joinSession) {
+        setJoin({ stage: "stopped" });
+      }
+    };
+  };
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === "connecting") {
+      setJoin({ stage: "connecting" });
+    } else if (pc.connectionState === "failed") {
+      setJoin({ stage: "failed", reason: unreachable });
+    }
+  };
+
+  joinSession = {
+    pc,
+    stop: () => {
+      if (file) {
+        void share.joinEnd(file);
+      }
+      pc.close();
+    },
+  };
+  await pc.setRemoteDescription(offer);
+  await pc.setLocalDescription(await pc.createAnswer());
+  await gathered(pc);
+  const reply = await encodeCode("join", pc.localDescription!);
+  noticed.add(reply);
+  await navigator.clipboard.writeText(reply).catch(() => undefined);
+  setJoin({ stage: "code", code: reply });
+}
+
+export function stopJoin() {
+  joinSession?.stop();
+  joinSession = null;
+  setJoin(null);
+}
+
+// ---- Codes noticed on the clipboard --------------------------------------------------------------
+
+// Codes made here or already acted on, kept across reloads of the window (else an invite of one's
+// own, still on the clipboard, read as a friend's after a reload): their hashes, the last 50
+const SEEN_KEY = "slippwii.share.seenCodes";
+const hashOf = (code: string) => {
+  let h = 2166136261;
+  for (let i = 0; i < code.length; i++) {
+    h = Math.imul(h ^ code.charCodeAt(i), 16777619);
+  }
+  return (h >>> 0).toString(36);
+};
+const noticed = {
+  has(code: string): boolean {
+    try {
+      return (JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]") as string[]).includes(hashOf(code));
+    } catch {
+      return false;
+    }
+  },
+  add(code: string) {
+    try {
+      const seen = (JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]") as string[]).filter((h) => h !== hashOf(code));
+      localStorage.setItem(SEEN_KEY, JSON.stringify([...seen, hashOf(code)].slice(-50)));
+    } catch {
+      // (not kept: it may be noticed once more)
+    }
+  },
+};
+
+/**
+ * Called when the app comes to the front: an invite or reply just copied (from a chat) is acted
+ * on, once. Only our own codes are looked at; nothing else on the clipboard is kept or sent.
+ * Returns what happened, for a message.
+ */
+export async function noticeClipboard(): Promise<
+  { kind: "invite"; wii?: string } | { kind: "reply"; wii: string } | null
+> {
+  let text = "";
+  try {
+    text = (await navigator.clipboard.readText()).trim();
+  } catch {
+    return null;
+  }
+  const kind = codeKindOf(text);
+  if (!kind || noticed.has(text)) {
+    return null;
+  }
+  noticed.add(text);
+  const st = useShareStore.getState();
+  if (kind === "join") {
+    // (a reply: for the latest invite still waiting for one)
+    const ip = st.lastInviteIp;
+    if (!ip || st.shares[ip]?.stage !== "code" || st.shares[ip] === undefined) {
+      return null;
+    }
+    // (our own reply, made here, is not someone else's)
+    if (st.join?.stage === "code" && st.join.code === text) {
+      return null;
+    }
+    await acceptJoinCode(ip, text);
+    return { kind: "reply", wii: ip };
+  }
+  // an invite: not one made here
+  if (Object.values(st.shares).some((s) => s.stage === "code" && s.code === text)) {
+    return null;
+  }
+  if (st.join && st.join.stage !== "stopped" && st.join.stage !== "failed") {
+    return null;
+  }
+  const wii = await decodeCode("share", text)
+    .then((d) => d.name)
+    .catch(() => undefined);
+  openJoinPanel(text, wii);
+  return { kind: "invite", wii };
+}

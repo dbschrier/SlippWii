@@ -1,0 +1,25 @@
+{
+  "name": "slippwii-launcher",
+  "productName": "SlippWii Launcher",
+  "description": "Set up Wiis for Slippi Online, find them on the network, mirror and share their games, and manage their replays",
+  "version": "1.0.0",
+  "main": "./dist/main/main.js",
+  "author": {
+    "name": "Jas Laferriere",
+    "email": "jas.laferriere@gmail.com",
+    "url": "https://github.com/jlaferri"
+  },
+  "scripts": {
+    "electron-rebuild": "node -r ts-node/register ../../.erb/scripts/electron-rebuild.js",
+    "link-modules": "node -r ts-node/register ../../.erb/scripts/link-modules.ts",
+    "postinstall": "npm run electron-rebuild && npm run link-modules"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.8.1",
+    "kysely": "^0.28.17",
+    "kysely-sqlite-worker": "^1.2.1",
+    "threads": "^1.6.5",
+    "websocket": "^1.0.34"
+  },
+  "license": "GPL-3.0"
+}

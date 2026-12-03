@@ -1,0 +1,55 @@
+import broadcastApi from "@broadcast/api";
+import cardSetupApi from "@card_setup/api";
+import consoleApi from "@console/api";
+import dolphinApi from "@dolphin/api";
+import spectateRemoteApi from "@remote/api";
+import replaysApi from "@replays/api";
+import settingsApi from "@settings/api";
+import shareApi from "@share/api";
+import wiiStorageApi from "@wii_storage/api";
+import { contextBridge, ipcRenderer, shell, webUtils } from "electron";
+import { pathExists } from "fs-extra";
+import path from "path";
+import { isSubdirectory } from "utils/is_subdirectory";
+
+import commonApi from "./api";
+import type { AppBootstrap } from "./bootstrap";
+import { contentManagementApi } from "./content_management/content_management_api";
+
+const bootstrap = ipcRenderer.sendSync("getAppBootstrapSync") as AppBootstrap;
+
+const api = {
+  bootstrap,
+  common: commonApi,
+  console: consoleApi,
+  wiiStorage: wiiStorageApi,
+  cardSetup: cardSetupApi,
+  share: shareApi,
+  settings: settingsApi,
+  broadcast: broadcastApi,
+  dolphin: dolphinApi,
+  replays: replaysApi,
+  remote: spectateRemoteApi,
+  contentManagement: contentManagementApi,
+  utils: {
+    isSubdirectory,
+    pathExists: (folder: string) => pathExists(folder),
+    // This is needed since Electron won't return the full file path anymore
+    getFilePath: (file: File): string => {
+      // This returns the absolute path on disk
+      return webUtils.getPathForFile(file);
+    },
+  },
+  path: {
+    join: path.join,
+  },
+  shell: {
+    openPath: shell.openPath,
+    openExternal: shell.openExternal,
+    showItemInFolder: shell.showItemInFolder,
+  },
+};
+
+contextBridge.exposeInMainWorld("electron", api);
+
+export type API = typeof api;

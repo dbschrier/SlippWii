@@ -1,0 +1,125 @@
+{
+  "productName": "SlippWii Launcher",
+  "appId": "com.github.slippwii.launcher",
+  "asar": true,
+  "asarUnpack": [
+    "**\\*.{node,dll}",
+    "./dist/main/*.js",
+    "./node_modules/**/*.{js,json}"
+  ],
+  "files": [
+    "dist",
+    "node_modules",
+    "package.json",
+    "!**/*.map",
+    "!**/*.md"
+  ],
+  "afterSign": ".erb/scripts/notarize.js",
+  "fileAssociations": {
+    "ext": "slp",
+    "name": "slp",
+    "description": "Slippi File Format",
+    "icon": "./assets/file.ico"
+  },
+  "artifactName": "SlippWii-Launcher-${version}-${arch}-${os}.${ext}",
+  "mac": {
+    "target": [
+      {
+        "target": "default",
+        "arch": [
+          "x64",
+          "arm64"
+        ]
+      }
+    ],
+    "fileAssociations": {
+      "ext": "slp",
+      "role": "Viewer"
+    },
+    "type": "distribution",
+    "hardenedRuntime": true,
+    "notarize": false,
+    "entitlements": "assets/entitlements.mac.plist",
+    "entitlementsInherit": "assets/entitlements.mac.plist",
+    "category": "public.app-category.games",
+    "gatekeeperAssess": false,
+    "extendInfo": {
+      "NSAppTransportSecurity": {
+        "NSAllowsArbitraryLoads": true
+      }
+    },
+    "minimumSystemVersion": "10.13.6"
+  },
+  "dmg": {
+    "artifactName": "SlippWii-Launcher-${version}-${arch}.${ext}",
+    "icon": "assets/icon.icns",
+    "contents": [
+      {
+        "x": 130,
+        "y": 220
+      },
+      {
+        "x": 410,
+        "y": 220,
+        "type": "link",
+        "path": "/Applications"
+      }
+    ]
+  },
+  "win": {
+    "target": [
+      "nsis"
+    ],
+    "icon": "assets/icon.ico",
+    "signAndEditExecutable": false,
+    "signExts": [
+      ".dll"
+    ]
+  },
+  "nsis": {
+    "artifactName": "SlippWii-Launcher-Setup-${version}.${ext}",
+    "include": ".erb/scripts/installer.nsh",
+    "differentialPackage": false,
+    "warningsAsErrors": false,
+    "allowElevation": true,
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createStartMenuShortcut": true
+  },
+  "linux": {
+    "target": [
+      "AppImage"
+    ],
+    "category": "Game",
+    "icon": "assets/icons/",
+    "desktop": {
+      "entry": {
+        "StartupWMClass": "SlippWii Launcher"
+      }
+    }
+  },
+  "appImage": {
+    "artifactName": "SlippWii-Launcher-${version}-x86_64.${ext}"
+  },
+  "directories": {
+    "app": "release/app",
+    "buildResources": "assets",
+    "output": "release/build"
+  },
+  "extraResources": [
+    "./assets/include/**",
+    "./assets/icon.png",
+    {
+      "from": "assets/slippwii-release",
+      "to": "slippwii-release",
+      "filter": [
+        "**/*"
+      ]
+    }
+  ],
+  "publish": {
+    "provider": "github",
+    "owner": "2gifts",
+    "repo": "slippwii-launcher"
+  }
+}

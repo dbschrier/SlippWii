@@ -1,0 +1,28 @@
+# SlippWii Launcher's Windows and Linux installers, built the same on any machine (the Mac one is
+# built on a Mac: Apple's tools only run there).
+#
+#   docker build -f docker/Dockerfile.installers --build-arg COMMIT_HASH=$(git rev-parse --short HEAD) -t slippwii-launcher-build .
+#   docker run --rm -v "$PWD/release/build:/project/release/build" slippwii-launcher-build
+#
+# electron-builder's own image, with Wine for the Windows installer.
+FROM electronuserland/builder:22-wine
+# (the commit it is built from: docker build --build-arg COMMIT_HASH=$(git rev-parse --short HEAD))
+ARG COMMIT_HASH=unknown
+ENV COMMIT_HASH=$COMMIT_HASH
+
+WORKDIR /project
+COPY package.json package-lock.json ./
+COPY release/app/package.json release/app/package-lock.json ./release/app/
+COPY .erb ./.erb
+RUN npm ci --ignore-scripts && (cd release/app && npm ci --ignore-scripts)
+COPY . .
+# (the SlippWii release this launcher carries, checked: the maintainer's signature, the zip's hash)
+# (src/node_modules: the app's modules, linked as the project's own setup does)
+RUN cd release/app && npm run link-modules
+RUN npm run fetch:slippwii && npm run build
+# (one at a time, inside the container, then copied out: a shared folder on a Mac is too slow
+# for electron-builder's file locks). Windows as a zip: its installer (NSIS) runs under Wine,
+# which fails under emulation on Apple Silicon; the official Setup.exe is built on the Windows
+# runner (.github/workflows/build.yml). bufferutil and utf-8-validate carry Windows binaries of
+# their own (prebuilds/win32-x64): not recompiled (node-gyp cannot cross-compile).
+CMD ["sh", "-c", "npx electron-builder build --linux --publish never -c.directories.output=/tmp/out && rm -f release/app/node_modules/bufferutil/binding.gyp release/app/node_modules/utf-8-validate/binding.gyp && npx electron-builder build --win zip --x64 --publish never -c.directories.output=/tmp/out && cp /tmp/out/*.zip /tmp/out/*.AppImage /tmp/out/*.yml /project/release/build/"]

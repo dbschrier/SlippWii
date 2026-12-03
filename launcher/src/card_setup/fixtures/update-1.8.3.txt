@@ -1,0 +1,8 @@
+SlippWii update 1
+version=1.8.3
+zip=https://github.com/2gifts/SlippWii/releases/download/v1.8.3/SlippWii-v1.8.3.zip
+size=1990951
+sha256=54e222f589152ae46c64bb6d2e562d3a56eb2d37b2f9960c5a673aabafa9617e
+note=Several Slippi accounts on one Wii, switched in Settings
+note=Optional Lucky Stats uploads (Lucky Stats Premium)
+sig=3045022100f2be97877bf2d9b63e96102c3cb1958c3fdb9d3239ec435206b704d8278d75c302200389414dc1e0c512ef019b87e6aa5237d95417d4ea767191fa034c531bacb159
