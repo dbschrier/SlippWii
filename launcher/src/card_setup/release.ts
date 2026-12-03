@@ -10,26 +10,35 @@ import fs from "fs";
 import path from "path";
 import yauzl from "yauzl";
 
-/** SlippWii's release key, the public half (Nintendont/loader/source/update/upd_key.h): 04, X, Y */
-const RELEASE_KEY = Buffer.from(
-  "04E87DBF0B0136ED5217BB8DB3C58E8EAD936A6BAD7411A323996B9ED16F31A1DA682BA807D6D931F58D173B442B5BF5BDB6A42C6B4D82A7DE052EA9FF88B71FB5",
-  "hex",
-);
-const ZIP_PREFIX = "https://github.com/2gifts/SlippWii/releases/download/";
+/**
+ * Whose signed SlippWii releases are installed, each only from its own releases on GitHub: a key
+ * vouches for zips at its own place and nowhere else. ECDSA P-256 public keys: 04, X, Y.
+ */
+const SIGNERS = [
+  {
+    // SlippWii's release key (2gifts/SlippWii: Nintendont/loader/source/update/upd_key.h)
+    name: "SlippWii",
+    key: "04E87DBF0B0136ED5217BB8DB3C58E8EAD936A6BAD7411A323996B9ED16F31A1DA682BA807D6D931F58D173B442B5BF5BDB6A42C6B4D82A7DE052EA9FF88B71FB5",
+    zipPrefix: "https://github.com/2gifts/SlippWii/releases/download/",
+  },
+  {
+    // dbschrier/SlippWii: the launcher's test releases, until SlippWii's own release carries them
+    name: "dbschrier/SlippWii",
+    key: "0405D198894468619B654828EB6867DA1DE0D8E4607CE3BB1724383BEE63E233362EE18909059BE43FA6D2E3459F55FA1E497DA859AF8CACD24822E1D3F09D064B",
+    zipPrefix: "https://github.com/dbschrier/SlippWii/releases/download/",
+  },
+].map((s) => {
+  const raw = Buffer.from(s.key, "hex");
+  const key = crypto.createPublicKey({
+    key: { kty: "EC", crv: "P-256", x: raw.subarray(1, 33).toString("base64url"), y: raw.subarray(33, 65).toString("base64url") },
+    format: "jwk",
+  });
+  return { ...s, key };
+});
 export const LATEST_MANIFEST_URL = "https://github.com/2gifts/SlippWii/releases/latest/download/update.txt";
 const HEAD = "SlippWii update 1\n";
 
 export type ReleaseManifest = { version: string; zipUrl: string; size: number; sha256: string; notes: string[] };
-
-const releaseKey = crypto.createPublicKey({
-  key: {
-    kty: "EC",
-    crv: "P-256",
-    x: RELEASE_KEY.subarray(1, 33).toString("base64url"),
-    y: RELEASE_KEY.subarray(33, 65).toString("base64url"),
-  },
-  format: "jwk",
-});
 
 /**
  * A manifest, read only if SlippWii's release key signed it (an ECDSA P-256 signature, DER, over
@@ -46,7 +55,8 @@ export function readManifest(text: string): ReleaseManifest {
   }
   const signed = Buffer.from(text.slice(0, sigAt), "utf8");
   const sig = Buffer.from(body.slice(sigAt + 4), "hex");
-  if (!crypto.verify("sha256", signed, releaseKey, sig)) {
+  const signer = SIGNERS.find((k) => crypto.verify("sha256", signed, k.key, sig));
+  if (!signer) {
     throw new Error("The release manifest's signature is not SlippWii's: not installed");
   }
   const m: ReleaseManifest = { version: "", zipUrl: "", size: 0, sha256: "", notes: [] };
@@ -65,7 +75,7 @@ export function readManifest(text: string): ReleaseManifest {
       m.notes.push(v);
     }
   }
-  if (!/^\d/.test(m.version) || !m.zipUrl.startsWith(ZIP_PREFIX) || !(m.size > 0) || !/^[0-9a-f]{64}$/.test(m.sha256)) {
+  if (!/^\d/.test(m.version) || !m.zipUrl.startsWith(signer.zipPrefix) || !(m.size > 0) || !/^[0-9a-f]{64}$/.test(m.sha256)) {
     throw new Error("The release manifest is incomplete");
   }
   return m;

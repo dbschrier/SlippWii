@@ -119,7 +119,7 @@
   ],
   "publish": {
     "provider": "github",
-    "owner": "2gifts",
-    "repo": "slippwii-launcher"
+    "owner": "dbschrier",
+    "repo": "SlippWii"
   }
 }

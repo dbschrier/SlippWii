@@ -25,6 +25,8 @@ export class AppUpdater {
     // Disable differential downloads to fix Windows NSIS update issues
     // See: https://github.com/electron-userland/electron-builder/issues/9181
     autoUpdater.disableDifferentialDownload = true;
+    // (SlippWii: its first releases are pre-releases on GitHub; the updater takes them too)
+    autoUpdater.allowPrerelease = true;
   }
 
   async verifyPendingUpdate(): Promise<void> {

@@ -229,7 +229,7 @@
     "zustand": "^5.0.13"
   },
   "slippwii": {
-    "release": "1.8.3",
-    "repo": "2gifts/SlippWii"
+    "release": "1.9.0",
+    "repo": "dbschrier/SlippWii"
   }
 }
