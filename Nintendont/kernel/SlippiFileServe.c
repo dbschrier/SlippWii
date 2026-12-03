@@ -246,7 +246,10 @@ static int writable(int sock, int ms)
 	return poll(top_fd, p, 1, ms) >= 0 && (p[0].revents & POLLOUT);
 }
 
-#define SEND_WAIT_MS 100	/* the most a send waits for room before the computer is dropped */
+#define SEND_WAIT_MS 100	/* in a match: the most a send waits for room before the computer is dropped */
+#define SEND_WAIT_MENU_MS 1000	/* out of one: no game to protect; a match's end loads the results
+				 * screen (4 MB from the disc), and 100 ms there dropped the computer
+				 * mid-copy twice (2026-12-02, 02:22 and 02:33) */
 #define SEND_CHUNK_MATCH 2048	/* within a socket's low-water room: a send in a match never waits */
 #define SEND_CHUNK 16384
 
@@ -260,7 +263,7 @@ static int transfer(u8 *buf, u32 len, int out)
 		s32 n;
 		if (out) {
 			u32 m = len - done < chunk ? len - done : chunk;
-			if (!writable(fs_client, SEND_WAIT_MS))
+			if (!writable(fs_client, so_exi_in_match() ? SEND_WAIT_MS : SEND_WAIT_MENU_MS))
 				return -1;
 			n = sendto(top_fd, fs_client, buf + done, m, 0);
 		} else {
