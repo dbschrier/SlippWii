@@ -1,0 +1,102 @@
+# SlippWii Launcher (launcher/): built and tested on Mac, Windows and Linux; a published GitHub
+# Release gets the installers, the update files the launcher reads, and nothing else to do.
+#
+# A release: put SlippWii's own zip and update.txt on it first (made on a PC with a Melee disc:
+# tools/make_release.py, then signed), then publish it: this builds the launcher carrying that
+# SlippWii (launcher/package.json "slippwii.release") and attaches the installers.
+name: launcher
+
+on:
+  push:
+    branches: [main, slippwii-launcher]
+    paths: ["launcher/**", ".github/workflows/launcher.yml"]
+  pull_request:
+    paths: ["launcher/**", ".github/workflows/launcher.yml"]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+concurrency:
+  group: launcher-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build and test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022, macos-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: launcher
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.x
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          npm install
+          node node_modules/electron/install.js
+
+      - name: "Fetch the SlippWii release it carries (checked: its signature, the zip hash)"
+        run: npm run fetch:slippwii
+
+      - name: Build the installers
+        run: npm run package
+        env:
+          NODE_OPTIONS: "--max-old-space-size=8192"
+          USE_HARD_LINKS: false
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # (unsigned for now: no signing secrets are set)
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Typecheck and test
+        run: |
+          npm run typecheck
+          npm run test
+
+      - name: Lint
+        if: matrix.os == 'ubuntu-latest'
+        run: npx eslint --quiet src
+
+      - name: Gather the installers
+        run: |
+          mkdir -p ../artifacts
+          mv release/build/{*.exe,*.exe.blockmap,*.AppImage,*.dmg,*.dmg.blockmap,*.zip,*.zip.blockmap,*.yml} ../artifacts/ 2>/dev/null || true
+          rm -f ../artifacts/builder-debug.yml
+          ls -la ../artifacts
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: launcher-${{ matrix.os }}
+          path: artifacts
+
+  release:
+    name: Attach the installers to the release
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -la artifacts
+          gh release upload "${{ github.event.release.tag_name }}" artifacts/* --clobber --repo "${{ github.repository }}"
