@@ -130,6 +130,11 @@ export class DolphinManager {
     }
   }
 
+  /** SlippWii: closes a playback Dolphin this launcher opened (none: nothing) */
+  closePlaybackDolphin(id: string) {
+    this.playbackDolphinInstances.get(id)?.stop();
+  }
+
   async launchNetplayDolphin() {
     Preconditions.checkState(this.netplayDolphinInstance == null, "Netplay dolphin is already open!");
 

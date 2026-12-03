@@ -49,5 +49,7 @@ describe("protocol", () => {
     expect(parseControl('{"t":"game","name":"../../evil"}')).toBeNull();
     expect(parseControl('{"t":"end"}')).toEqual({ t: "end" });
     expect(parseControl("not json")).toBeNull();
+    expect(parseControl('{"t":"bye","reason":"wii"}')).toEqual({ t: "bye", reason: "wii" });
+    expect(parseControl('{"t":"bye","reason":"whatever"}')).toEqual({ t: "bye", reason: "stopped" });
   });
 });

@@ -11,4 +11,6 @@ export type ShareService = {
   joinWrite(path: string, offset: number, data: string): Promise<boolean>;
   joinEnd(path: string): Promise<void>;
   joinWatch(path: string, wiiName: string): Promise<void>;
+  /** closes the Dolphin showing that friend's Wii */
+  joinClose(wiiName: string): Promise<void>;
 };

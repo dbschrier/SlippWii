@@ -16,6 +16,7 @@ export const ipc_joinWrite = makeEndpoint.main(
   <{ written: boolean }>_,
 );
 export const ipc_joinEnd = makeEndpoint.main("join_end", <{ path: string }>_, <Record<string, never>>_);
+export const ipc_joinClose = makeEndpoint.main("join_close", <{ wiiName: string }>_, <Record<string, never>>_);
 export const ipc_joinWatch = makeEndpoint.main(
   "join_watch",
   <{ path: string; wiiName: string }>_,

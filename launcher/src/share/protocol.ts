@@ -5,8 +5,15 @@
  *   {"t":"game","name":"Game_20261202T140212.slp"}              a game begins: a new file
  *   binary: offset (4 bytes, big-endian), then bytes            the game's replay as it grows
  *   {"t":"end"}                                                 the game is over
+ *   {"t":"bye","reason":"wii"|"stopped"}                        sharing ends: the Wii left the
+ *                                                               sharer's launcher, or they stopped
  */
-export type Control = { t: "hello"; wii: string; app: string } | { t: "game"; name: string } | { t: "end" };
+export type ByeReason = "wii" | "stopped";
+export type Control =
+  | { t: "hello"; wii: string; app: string }
+  | { t: "game"; name: string }
+  | { t: "end" }
+  | { t: "bye"; reason: ByeReason };
 
 export function packChunk(offset: number, bytes: Uint8Array): ArrayBuffer {
   const out = new Uint8Array(4 + bytes.length);
@@ -30,6 +37,9 @@ export function parseControl(text: string): Control | null {
     }
     if (m?.t === "end") {
       return { t: "end" };
+    }
+    if (m?.t === "bye") {
+      return { t: "bye", reason: m.reason === "wii" ? "wii" : "stopped" };
     }
   } catch {
     // (not ours)

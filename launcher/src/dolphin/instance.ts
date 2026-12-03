@@ -45,6 +45,11 @@ export class DolphinInstance extends EventEmitter {
     this.executablePath = execPath;
   }
 
+  /** SlippWii: closes this Dolphin (a friend's sharing ended) */
+  stop() {
+    this.process?.kill();
+  }
+
   /***
    * Spawns the Dolphin instance with any additional command line parameters
    */

@@ -1,4 +1,5 @@
 import type { DiscoveredConsoleInfo } from "@console/types";
+import { SpectatingCard } from "./share/spectating_card";
 import { ConnectionStatus } from "@console/types";
 import { css } from "@emotion/react";
 import styled from "@emotion/styled";
@@ -127,6 +128,7 @@ export const ConsoleMirror = React.memo(() => {
                 </Button>
                 <ConsoleAutoConnectToggle />
               </div>
+              <SpectatingCard />
               <SavedConnectionsList
                 availableConsoles={availableConsoles}
                 onEdit={(conn) => {

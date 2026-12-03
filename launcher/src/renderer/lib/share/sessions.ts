@@ -1,3 +1,4 @@
+import { ConnectionStatus } from "@console/types";
 import { codeKindOf, decodeCode, encodeCode } from "@share/codes";
 import type { Control } from "@share/protocol";
 import { packChunk, parseControl, unpackChunk } from "@share/protocol";
@@ -25,9 +26,11 @@ export type ShareState =
 export type JoinState =
   | { stage: "code"; code: string } // send this Join code back
   | { stage: "connecting" }
-  | { stage: "watching"; wii: string; game?: string }
+  | { stage: "watching"; wii: string; game?: string; file?: string }
   | { stage: "failed"; reason: string }
-  | { stage: "stopped" };
+  | { stage: "stopped" }
+  // (it ended without the spectator asking: why, for the pop-up)
+  | { stage: "ended"; wii: string; why: "wii" | "stopped" | "lost" };
 
 type Store = {
   shares: Record<string, ShareState>; // by the Wii's IP
@@ -74,7 +77,7 @@ const fromBase64 = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCode
 
 // ---- Share -------------------------------------------------------------------------------------
 
-type ShareSession = { pc: RTCPeerConnection; stop: () => void };
+type ShareSession = { pc: RTCPeerConnection; stop: (sayBye: boolean) => void };
 const shareSessions = new Map<string, ShareSession>();
 
 /** Starts sharing a connected Wii: the Share code to send is in the store when ready */
@@ -123,6 +126,17 @@ export async function startShare(ip: string, wiiName: string): Promise<void> {
     }),
   );
 
+  // (the Wii left this launcher: the friend is told, and sharing stops)
+  cleanups.push(
+    useConsoleDiscoveryStore.subscribe((st) => {
+      const status = st.connectedConsoles[ip]?.status;
+      if (status === ConnectionStatus.DISCONNECTED && shareSessions.has(ip)) {
+        control({ t: "bye", reason: "wii" });
+        setTimeout(() => stopShare(ip, false), 500);
+      }
+    }),
+  );
+
   dc.onopen = () => {
     setShare(ip, { stage: "live", watching: true });
     control({ t: "hello", wii: wiiName, app: "SlippWii Launcher" });
@@ -140,12 +154,16 @@ export async function startShare(ip: string, wiiName: string): Promise<void> {
     }
   };
 
-  const stop = () => {
+  const stop = (sayBye: boolean) => {
+    if (sayBye && dc.readyState === "open") {
+      dc.send(JSON.stringify({ t: "bye", reason: "stopped" } satisfies Control));
+    }
     cleanups.forEach((c) => c());
     if (followId) {
       void share.stopFollowing(followId);
     }
-    pc.close();
+    // (a moment for the bye to leave before the connection closes)
+    setTimeout(() => pc.close(), sayBye ? 300 : 0);
   };
   shareSessions.set(ip, { pc, stop });
 
@@ -169,8 +187,8 @@ export async function acceptJoinCode(ip: string, joinCode: string): Promise<void
   await session.pc.setRemoteDescription(answer);
 }
 
-export function stopShare(ip: string) {
-  shareSessions.get(ip)?.stop();
+export function stopShare(ip: string, sayBye = true) {
+  shareSessions.get(ip)?.stop(sayBye);
   shareSessions.delete(ip);
   setShare(ip, { stage: "stopped" });
 }
@@ -203,10 +221,12 @@ export async function startJoin(shareCode: string): Promise<void> {
         }
         file = await share.joinBegin(wii, m.name);
         watching = false;
-        setJoin({ stage: "watching", wii, game: m.name });
+        setJoin({ stage: "watching", wii, game: m.name, file });
       } else if (m?.t === "end" && file) {
         await share.joinEnd(file);
         file = null;
+      } else if (m?.t === "bye") {
+        await endJoin(m.reason);
       }
       return;
     }
@@ -232,26 +252,48 @@ export async function startJoin(shareCode: string): Promise<void> {
       chain = chain.then(() => handle(e.data)).catch(() => undefined);
     };
     dc.onopen = () => setJoin({ stage: "watching", wii });
-    dc.onclose = () => {
-      if (joinSession) {
-        setJoin({ stage: "stopped" });
-      }
-    };
+    // (closed without a bye: the friend's launcher quit or the connection broke)
+    dc.onclose = () => void endJoin("lost");
   };
+  // Everything stops: the game's file closed, Dolphin closed, the connection closed; the reason kept
+  // for the pop-up. Once.
+  let ended = false;
+  const endJoin = async (why: "wii" | "stopped" | "lost") => {
+    if (ended || joinSession?.pc !== pc) {
+      return;
+    }
+    ended = true;
+    const wasWatching = useShareStore.getState().join?.stage === "watching";
+    if (file) {
+      await share.joinEnd(file).catch(() => undefined);
+      file = null;
+    }
+    await share.joinClose(wii).catch(() => undefined);
+    joinSession = null;
+    pc.close();
+    setJoin(wasWatching || why !== "lost" ? { stage: "ended", wii, why } : { stage: "failed", reason: unreachable });
+  };
+
   pc.onconnectionstatechange = () => {
     if (pc.connectionState === "connecting") {
       setJoin({ stage: "connecting" });
     } else if (pc.connectionState === "failed") {
-      setJoin({ stage: "failed", reason: unreachable });
+      if (useShareStore.getState().join?.stage === "watching") {
+        void endJoin("lost");
+      } else {
+        setJoin({ stage: "failed", reason: unreachable });
+      }
     }
   };
 
   joinSession = {
     pc,
     stop: () => {
+      ended = true;
       if (file) {
         void share.joinEnd(file);
       }
+      void share.joinClose(wii).catch(() => undefined);
       pc.close();
     },
   };
@@ -268,6 +310,13 @@ export function stopJoin() {
   joinSession?.stop();
   joinSession = null;
   setJoin(null);
+}
+
+/** The pop-up after an ended session was read */
+export function dismissEnded() {
+  if (useShareStore.getState().join?.stage === "ended") {
+    setJoin(null);
+  }
 }
 
 // ---- Codes noticed on the clipboard --------------------------------------------------------------

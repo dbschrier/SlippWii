@@ -3,6 +3,7 @@ import React from "react";
 import { useToasts } from "@/lib/hooks/use_toasts";
 import { noticeClipboard } from "@/lib/share/sessions";
 
+import { EndedDialog } from "./ended_dialog";
 import { JoinDialog } from "./join_dialog";
 
 /**
@@ -22,5 +23,10 @@ export const ClipboardCodes = () => {
     look();
     return () => window.removeEventListener("focus", look);
   }, [showSuccess, showError]);
-  return <JoinDialog />;
+  return (
+    <>
+      <JoinDialog />
+      <EndedDialog />
+    </>
+  );
 };

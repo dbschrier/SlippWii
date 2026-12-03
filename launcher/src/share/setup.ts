@@ -6,6 +6,7 @@ import path from "path";
 
 import {
   ipc_joinBegin,
+  ipc_joinClose,
   ipc_joinEnd,
   ipc_joinWatch,
   ipc_joinWrite,
@@ -72,6 +73,11 @@ export default function setupShareIpc({
   ipc_joinEnd.main!.handle(async ({ path: file }) => {
     await joined.get(file)?.close();
     joined.delete(file);
+    return {};
+  });
+
+  ipc_joinClose.main!.handle(async ({ wiiName }) => {
+    dolphinManager.closePlaybackDolphin(`join-${safe(wiiName)}`);
     return {};
   });
 

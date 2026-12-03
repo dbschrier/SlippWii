@@ -1,6 +1,7 @@
 /* eslint-disable import/no-default-export */
 import {
   ipc_joinBegin,
+  ipc_joinClose,
   ipc_joinEnd,
   ipc_joinWatch,
   ipc_joinWrite,
@@ -29,6 +30,9 @@ const shareApi: ShareService = {
   },
   async joinEnd(path) {
     await ipc_joinEnd.renderer!.trigger({ path });
+  },
+  async joinClose(wiiName) {
+    await ipc_joinClose.renderer!.trigger({ wiiName });
   },
   async joinWatch(path, wiiName) {
     await ipc_joinWatch.renderer!.trigger({ path, wiiName });
