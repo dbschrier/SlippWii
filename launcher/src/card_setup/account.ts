@@ -39,21 +39,23 @@ async function readAccount(file: string): Promise<RawAccount | null> {
 
 /** Where Slippi keeps its login on this computer, by OS (the first that exist are offered) */
 export function slippiAccountPaths(platform = process.platform, home = os.homedir(), env = process.env): string[] {
+  // (the target system's own separators, whichever system this runs on)
+  const p = platform === "win32" ? path.win32 : path.posix;
   if (platform === "win32") {
-    const appData = env.APPDATA ?? path.join(home, "AppData", "Roaming");
+    const appData = env.APPDATA ?? p.join(home, "AppData", "Roaming");
     return ["netplay", "netplay-beta"].map((sub) =>
-      path.join(appData, "Slippi Launcher", sub, "User", "Slippi", "user.json"),
+      p.join(appData, "Slippi Launcher", sub, "User", "Slippi", "user.json"),
     );
   }
   if (platform === "darwin") {
-    const base = path.join(home, "Library", "Application Support", "com.project-slippi.dolphin");
-    return [path.join(base, "Slippi", "user.json"), path.join(base, "netplay", "User", "Slippi", "user.json")];
+    const base = p.join(home, "Library", "Application Support", "com.project-slippi.dolphin");
+    return [p.join(base, "Slippi", "user.json"), p.join(base, "netplay", "User", "Slippi", "user.json")];
   }
-  const config = env.XDG_CONFIG_HOME ?? path.join(home, ".config");
+  const config = env.XDG_CONFIG_HOME ?? p.join(home, ".config");
   return [
-    path.join(config, "SlippiOnline", "Slippi", "user.json"),
-    path.join(config, "Slippi Launcher", "netplay", "User", "Slippi", "user.json"),
-    path.join(config, "Slippi Launcher", "netplay-beta", "User", "Slippi", "user.json"),
+    p.join(config, "SlippiOnline", "Slippi", "user.json"),
+    p.join(config, "Slippi Launcher", "netplay", "User", "Slippi", "user.json"),
+    p.join(config, "Slippi Launcher", "netplay-beta", "User", "Slippi", "user.json"),
   ];
 }
 

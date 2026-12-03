@@ -60,14 +60,22 @@ describe("releaseFileAllowed (as a Wii's Check for Updates)", () => {
 
 describe("installRelease", () => {
   const makeZip = async (files: Record<string, string>): Promise<Buffer> => {
-    // (a zip written by the system's zip, as a release's is by Python's zipfile)
+    // (a zip written by Python's zipfile, as a release's is: on every system, Windows too)
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "sw-zip-"));
     for (const [n, c] of Object.entries(files)) {
       await fs.promises.mkdir(path.dirname(path.join(dir, n)), { recursive: true });
       await fs.promises.writeFile(path.join(dir, n), c);
     }
     const { execFileSync } = await import("child_process");
-    execFileSync("zip", ["-qr", "r.zip", ...Object.keys(files)], { cwd: dir });
+    execFileSync(
+      process.platform === "win32" ? "python" : "python3",
+      [
+        "-c",
+        "import sys, zipfile\nwith zipfile.ZipFile('r.zip', 'w', zipfile.ZIP_DEFLATED) as z:\n    [z.write(n) for n in sys.argv[1:]]",
+        ...Object.keys(files),
+      ],
+      { cwd: dir },
+    );
     const zip = await fs.promises.readFile(path.join(dir, "r.zip"));
     await fs.promises.rm(dir, { recursive: true, force: true });
     return zip;

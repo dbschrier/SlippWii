@@ -30,7 +30,12 @@ const SIGNERS = [
 ].map((s) => {
   const raw = Buffer.from(s.key, "hex");
   const key = crypto.createPublicKey({
-    key: { kty: "EC", crv: "P-256", x: raw.subarray(1, 33).toString("base64url"), y: raw.subarray(33, 65).toString("base64url") },
+    key: {
+      kty: "EC",
+      crv: "P-256",
+      x: raw.subarray(1, 33).toString("base64url"),
+      y: raw.subarray(33, 65).toString("base64url"),
+    },
     format: "jwk",
   });
   return { ...s, key };
@@ -75,7 +80,12 @@ export function readManifest(text: string): ReleaseManifest {
       m.notes.push(v);
     }
   }
-  if (!/^\d/.test(m.version) || !m.zipUrl.startsWith(signer.zipPrefix) || !(m.size > 0) || !/^[0-9a-f]{64}$/.test(m.sha256)) {
+  if (
+    !/^\d/.test(m.version) ||
+    !m.zipUrl.startsWith(signer.zipPrefix) ||
+    !(m.size > 0) ||
+    !/^[0-9a-f]{64}$/.test(m.sha256)
+  ) {
     throw new Error("The release manifest is incomplete");
   }
   return m;

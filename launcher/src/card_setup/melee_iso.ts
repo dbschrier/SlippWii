@@ -12,15 +12,17 @@ export function slippiLauncherSettingsPaths(
   home = os.homedir(),
   env = process.env,
 ): string[] {
+  // (the target system's own separators, whichever system this runs on)
+  const p = platform === "win32" ? path.win32 : path.posix;
   if (platform === "darwin") {
-    return [path.join(home, "Library", "Application Support", "Slippi Launcher", "Settings")];
+    return [p.join(home, "Library", "Application Support", "Slippi Launcher", "Settings")];
   }
   if (platform === "win32") {
-    const appData = env.APPDATA ?? path.join(home, "AppData", "Roaming");
-    return [path.join(appData, "Slippi Launcher", "Settings")];
+    const appData = env.APPDATA ?? p.join(home, "AppData", "Roaming");
+    return [p.join(appData, "Slippi Launcher", "Settings")];
   }
-  const config = env.XDG_CONFIG_HOME ?? path.join(home, ".config");
-  return [path.join(config, "Slippi Launcher", "Settings")];
+  const config = env.XDG_CONFIG_HOME ?? p.join(home, ".config");
+  return [p.join(config, "Slippi Launcher", "Settings")];
 }
 
 /** Slippi Launcher's disc image, if it has one and the file is there */

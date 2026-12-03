@@ -15,6 +15,7 @@ import {
   wiiFolderName,
   withRetries,
 } from "./sync";
+import { LOGS_FOLDER } from "./layout";
 
 const replay = (n: number, fill: number) => Buffer.alloc(n, fill);
 const MAC = "00:22:4c:00:4b:76";
@@ -92,7 +93,7 @@ describe("a Wii's folder", () => {
 
   it("is made, with its logs folder, once connected", async () => {
     const dir = await ensureWiiFolder(root, { name: "SchrierWII", mac: MAC }, true);
-    expect(fs.existsSync(path.join(dir, "logs"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, LOGS_FOLDER))).toBe(true);
   });
 });
 
