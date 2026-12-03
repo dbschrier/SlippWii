@@ -1,84 +1,165 @@
 import { css } from "@emotion/react";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LiveTvIcon from "@mui/icons-material/LiveTv";
+import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
+import StopCircleOutlinedIcon from "@mui/icons-material/StopCircleOutlined";
 import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
+import ListItemIcon from "@mui/material/ListItemIcon";
+import ListItemText from "@mui/material/ListItemText";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import Tooltip from "@mui/material/Tooltip";
+import React from "react";
 
 import { StatusPill } from "@/components/status_pill";
-import { openJoinPanel, stopJoin, useShareStore } from "@/lib/share/sessions";
+import { openJoinPanel, stopJoin, useShareStore, watchFriend } from "@/lib/share/sessions";
 
 import { GamePreview } from "../saved_connections_list/game_preview";
 
+/** A small label over a group of cards */
+export const SectionLabel = ({ children }: React.PropsWithChildren) => (
+  <div
+    css={css`
+      margin: 22px 0 10px 2px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    `}
+  >
+    {children}
+  </div>
+);
+
 /**
- * A friend's Wii being spectated, at the top of Console Discovery: whose, live, the game on it (as
- * for a Wii of one's own), and Stop. Shown only while spectating.
+ * A friend's Wii being spectated: laid out as a Wii's own card (the same row, strip and spacing),
+ * with Watch (Dolphin, now and each game after), Stop, and ... (details). Only while spectating.
  */
 export const SpectatingCard = () => {
   const join = useShareStore((s) => s.join);
+  const [menu, setMenu] = React.useState<HTMLElement | null>(null);
   if (join?.stage !== "watching") {
     return null;
   }
   return (
-    <div
-      css={css`
-        margin-bottom: 14px;
-        padding: 14px 14px 14px 16px;
-        border-radius: 14px;
-        background: linear-gradient(135deg, rgba(93, 184, 255, 0.1), rgba(255, 255, 255, 0.04));
-        border: 1px solid rgba(93, 184, 255, 0.35);
-      `}
-    >
+    <>
+      <SectionLabel>Spectating</SectionLabel>
       <div
         css={css`
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          margin-bottom: 10px;
+          border-radius: 14px;
+          padding-bottom: 14px;
+          background-color: rgba(93, 184, 255, 0.07);
+          border: 1px solid rgba(93, 184, 255, 0.35);
         `}
       >
-        <LiveTvIcon sx={{ color: "#8ccfff", fontSize: 28 }} />
+        {/* the row: as on a Wii's own card */}
         <div
           css={css`
-            flex: 1;
-            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 14px 12px 16px;
           `}
         >
+          <LiveTvIcon sx={{ fontSize: 30, color: "#8ccfff", flexShrink: 0 }} />
           <div
             css={css`
+              flex: 1;
+              min-width: 0;
               display: flex;
-              align-items: center;
-              gap: 10px;
+              flex-direction: column;
+              gap: 4px;
             `}
           >
             <span
               css={css`
-                font-size: 17px;
-                font-weight: 600;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
+                display: flex;
+                align-items: center;
+                gap: 10px;
               `}
             >
-              {join.wii}
+              <span
+                css={css`
+                  font-size: 17px;
+                  font-weight: 600;
+                  white-space: nowrap;
+                  overflow: hidden;
+                  text-overflow: ellipsis;
+                `}
+              >
+                {join.wii}
+              </span>
+              <StatusPill kind="live" label="Spectating" />
             </span>
-            <StatusPill kind="live" label="Spectating" />
+            <span
+              css={css`
+                font-size: 12px;
+                color: var(--text-dim);
+              `}
+            >
+              Shared by a friend
+            </span>
           </div>
           <div
             css={css`
-              font-size: 12px;
-              color: var(--text-dim);
-              margin-top: 2px;
+              display: flex;
+              align-items: center;
+              gap: 8px;
+              flex-shrink: 0;
             `}
           >
-            Shared by a friend
+            <Tooltip title={join.file ? "Open their game in Dolphin" : "Waiting for their next game"}>
+              <span>
+                <Button
+                  size="small"
+                  variant="contained"
+                  disableElevation={true}
+                  disabled={!join.file}
+                  onClick={() => void watchFriend()}
+                >
+                  Watch
+                </Button>
+              </span>
+            </Tooltip>
+            <IconButton size="small" aria-label="More" onClick={(e) => setMenu(e.currentTarget)}>
+              <MoreHorizIcon fontSize="small" />
+            </IconButton>
+            <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
+              <MenuItem
+                onClick={() => {
+                  setMenu(null);
+                  openJoinPanel();
+                }}
+              >
+                <ListItemIcon>
+                  <InfoOutlinedIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText primary="Details" />
+              </MenuItem>
+              <MenuItem
+                onClick={() => {
+                  setMenu(null);
+                  stopJoin();
+                }}
+              >
+                <ListItemIcon>
+                  <StopCircleOutlinedIcon fontSize="small" />
+                </ListItemIcon>
+                <ListItemText primary="Stop spectating" />
+              </MenuItem>
+            </Menu>
           </div>
         </div>
-        <Button size="small" color="inherit" onClick={() => openJoinPanel()}>
-          Details
-        </Button>
-        <Button size="small" variant="outlined" color="inherit" onClick={stopJoin}>
-          Stop
-        </Button>
+        <div
+          css={css`
+            padding: 0 14px;
+          `}
+        >
+          <GamePreview filePath={join.file} waiting="Waiting for their next game" />
+        </div>
       </div>
-      <GamePreview filePath={join.file} waiting="Waiting for their next game" />
-    </div>
+    </>
   );
 };

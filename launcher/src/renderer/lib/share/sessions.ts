@@ -182,6 +182,10 @@ export async function acceptJoinCode(ip: string, joinCode: string): Promise<void
   if (!session) {
     throw new Error("Press Share again");
   }
+  // (a reply for a connection already answered: a second paste, or one noticed twice: nothing to do)
+  if (session.pc.signalingState !== "have-local-offer") {
+    return;
+  }
   const answer = await decodeCode("join", joinCode);
   setShare(ip, { stage: "connecting" });
   await session.pc.setRemoteDescription(answer);
@@ -195,7 +199,12 @@ export function stopShare(ip: string, sayBye = true) {
 
 // ---- Join --------------------------------------------------------------------------------------
 
-let joinSession: { pc: RTCPeerConnection; stop: () => void } | null = null;
+let joinSession: { pc: RTCPeerConnection; stop: () => void; watch: () => Promise<void> } | null = null;
+
+/** Watch: the friend's game in Dolphin now, and each of their games after it */
+export async function watchFriend(): Promise<void> {
+  await joinSession?.watch();
+}
 
 /** Joins with a friend's Share code: the Join code to send back is in the store when ready */
 export async function startJoin(shareCode: string): Promise<void> {
@@ -205,7 +214,15 @@ export async function startJoin(shareCode: string): Promise<void> {
   const share = window.electron.share;
   let wii = "a friend's Wii";
   let file: string | null = null;
-  let watching = false;
+  // (Dolphin opens only when the spectator presses Watch; after that, it follows each game)
+  let wantsDolphin = false;
+  let dolphinOn: string | null = null;
+  const showInDolphin = async () => {
+    if (wantsDolphin && file && dolphinOn !== file) {
+      dolphinOn = file;
+      await share.joinWatch(file, wii);
+    }
+  };
   // messages handled one after another, in the order they came
   let chain: Promise<unknown> = Promise.resolve();
 
@@ -220,7 +237,6 @@ export async function startJoin(shareCode: string): Promise<void> {
           await share.joinEnd(file);
         }
         file = await share.joinBegin(wii, m.name);
-        watching = false;
         setJoin({ stage: "watching", wii, game: m.name, file });
       } else if (m?.t === "end" && file) {
         await share.joinEnd(file);
@@ -239,10 +255,7 @@ export async function startJoin(shareCode: string): Promise<void> {
       s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     }
     await share.joinWrite(file, offset, btoa(s));
-    if (!watching) {
-      watching = true;
-      await share.joinWatch(file, wii);
-    }
+    await showInDolphin();
   };
 
   pc.ondatachannel = (ev) => {
@@ -288,6 +301,11 @@ export async function startJoin(shareCode: string): Promise<void> {
 
   joinSession = {
     pc,
+    watch: async () => {
+      wantsDolphin = true;
+      dolphinOn = null; // (pressed again after Dolphin was closed: opened again)
+      await showInDolphin();
+    },
     stop: () => {
       ended = true;
       if (file) {

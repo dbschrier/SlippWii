@@ -105,5 +105,5 @@ export const SavedConnectionsList = ({ availableConsoles, onEdit, onDelete }: Sa
 const Outer = styled.div`
   display: flex;
   flex-direction: column;
-  padding: 20px 0;
+  padding: 0 0 20px;
 `;

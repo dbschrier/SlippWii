@@ -1,5 +1,5 @@
 import type { DiscoveredConsoleInfo } from "@console/types";
-import { SpectatingCard } from "./share/spectating_card";
+import { SectionLabel, SpectatingCard } from "./share/spectating_card";
 import { ConnectionStatus } from "@console/types";
 import { css } from "@emotion/react";
 import styled from "@emotion/styled";
@@ -19,7 +19,7 @@ import {
 } from "@/lib/console_connection";
 import { useConsoleDiscoveryStore } from "@/lib/hooks/use_console_discovery";
 import { useSettings, useSpectateSlpPath } from "@/lib/hooks/use_settings";
-import { openJoinPanel } from "@/lib/share/sessions";
+import { openJoinPanel, useShareStore } from "@/lib/share/sessions";
 
 import { AddConnectionDialog } from "./add_connection_dialog/add_connection_dialog";
 import { ConsoleAutoConnectToggle } from "./console_auto_connect_toggle/console_auto_connect_toggle";
@@ -37,6 +37,7 @@ const Outer = styled.div`
 
 export const ConsoleMirror = React.memo(() => {
   const [modalOpen, setModalOpen] = React.useState(false);
+  const spectating = useShareStore((st) => st.join?.stage === "watching");
   const [currentFormValues, setCurrentFormValues] = React.useState<Partial<StoredConnection> | undefined>();
   const savedConnections = useSettings((store) => store.connections);
   const savedIps = savedConnections.map((conn) => conn.ipAddress);
@@ -129,6 +130,8 @@ export const ConsoleMirror = React.memo(() => {
                 <ConsoleAutoConnectToggle />
               </div>
               <SpectatingCard />
+              {/* (the same gap under the buttons with or without the group labels) */}
+              {spectating ? <SectionLabel>Your Wiis</SectionLabel> : <div style={{ height: 20 }} />}
               <SavedConnectionsList
                 availableConsoles={availableConsoles}
                 onEdit={(conn) => {

@@ -54,7 +54,7 @@ export const JoinDialog = () => {
           <Done>
             {state.game
               ? `Mirroring ${state.wii}.`
-              : `Connected to ${state.wii}. Dolphin opens when the next game starts.`}
+              : `Connected to ${state.wii}. Watch opens Dolphin once their next game starts.`}
           </Done>
         ) : state?.stage === "failed" ? (
           <div css={warnCss}>{state.reason}</div>
