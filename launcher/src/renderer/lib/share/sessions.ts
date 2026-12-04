@@ -1,7 +1,7 @@
 import { ConnectionStatus } from "@console/types";
 import { codeKindOf, decodeCode, encodeCode } from "@share/codes";
 import type { Control } from "@share/protocol";
-import { packChunk, parseControl, unpackChunk } from "@share/protocol";
+import { delayMs, packChunk, parseControl, unpackChunk } from "@share/protocol";
 import { create } from "zustand";
 
 import { useConsoleDiscoveryStore } from "@/lib/hooks/use_console_discovery";
@@ -15,18 +15,45 @@ import { useConsoleDiscoveryStore } from "@/lib/hooks/use_console_discovery";
 
 const ICE: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
 const BUFFER_MOST = 4 * 1024 * 1024; // (pieces wait while this much is still unsent)
+const PING_MS = 2000; // (how often the delay is measured)
+
+/** How far behind the friend watches, measured every 2 s (protocol.ts): ms behind, and the round trip */
+export type Delay = { behindMs: number | null; rttMs: number | null };
+
+/** "about 40 ms behind", "about 1.2 s behind" (null: not measured yet, or between games) */
+export function behindText(d: Delay | undefined): string | null {
+  if (d?.behindMs == null) {
+    return null;
+  }
+  // (under a second in ms, rounded to 10; above, in seconds)
+  const ms = d.behindMs;
+  if (ms < 1000) {
+    return `about ${Math.max(10, Math.round(ms / 10) * 10)} ms behind`;
+  }
+  return `about ${ms < 10000 ? (ms / 1000).toFixed(1) : Math.round(ms / 1000)} s behind`;
+}
+
+/** The newest frame of a game file here (null: no game in it yet, or it ended) */
+async function newestFrame(file: string | null | undefined): Promise<number | null> {
+  if (!file) {
+    return null;
+  }
+  const r = await window.electron.wiiStorage.gamePreview(file).catch(() => null);
+  return r?.live && !r.live.ended ? r.live.frame : null;
+}
+const baseName = (p: string) => p.split(/[\\/]/).pop()!;
 
 export type ShareState =
   | { stage: "code"; code: string } // waiting for the friend's Join code
   | { stage: "connecting" }
-  | { stage: "live"; watching: boolean }
+  | { stage: "live"; watching: boolean; delay?: Delay }
   | { stage: "failed"; reason: string }
   | { stage: "stopped" };
 
 export type JoinState =
   | { stage: "code"; code: string } // send this Join code back
   | { stage: "connecting" }
-  | { stage: "watching"; wii: string; game?: string; file?: string }
+  | { stage: "watching"; wii: string; game?: string; file?: string; delay?: Delay }
   | { stage: "failed"; reason: string }
   | { stage: "stopped" }
   // (it ended without the spectator asking: why, for the pop-up)
@@ -137,6 +164,30 @@ export async function startShare(ip: string, wiiName: string): Promise<void> {
     }),
   );
 
+  // How far behind the friend is: a ping every 2 s with the game's newest frame here; the pong says
+  // how many frames their copy is behind it
+  let rtt: number | null = null;
+  const ping = setInterval(() => {
+    if (dc.readyState !== "open") {
+      return;
+    }
+    void newestFrame(followedPath).then((frame) =>
+      control({ t: "ping", at: performance.now(), game: followedPath ? baseName(followedPath) : null, frame, rtt }),
+    );
+  }, PING_MS);
+  cleanups.push(() => clearInterval(ping));
+  dc.onmessage = (e) => {
+    const m = typeof e.data === "string" ? parseControl(e.data) : null;
+    if (m?.t !== "pong") {
+      return;
+    }
+    rtt = performance.now() - m.at;
+    const now = useShareStore.getState().shares[ip];
+    if (now?.stage === "live") {
+      setShare(ip, { ...now, delay: { behindMs: delayMs(m.behind, rtt), rttMs: rtt } });
+    }
+  };
+
   dc.onopen = () => {
     setShare(ip, { stage: "live", watching: true });
     control({ t: "hello", wii: wiiName, app: "SlippWii Launcher" });
@@ -238,7 +289,14 @@ export async function startJoin(shareCode: string): Promise<void> {
           await share.joinEnd(file);
         }
         file = await share.joinBegin(wii, m.name);
-        setJoin({ stage: "watching", wii, game: m.name, file });
+        const was = useShareStore.getState().join;
+        setJoin({
+          stage: "watching",
+          wii,
+          game: m.name,
+          file,
+          delay: was?.stage === "watching" ? was.delay : undefined,
+        });
       } else if (m?.t === "end" && file) {
         await share.joinEnd(file);
         file = null;
@@ -259,10 +317,29 @@ export async function startJoin(shareCode: string): Promise<void> {
     await showInDolphin();
   };
 
+  // A ping: answered at once (not after the game's pieces still being written), with how many
+  // frames the copy here is behind the sharer's newest
+  const answer = async (dc: RTCDataChannel, m: Extract<Control, { t: "ping" }>) => {
+    const mine = file && m.game && baseName(file) === m.game ? await newestFrame(file) : null;
+    const behind = m.frame != null && mine != null ? m.frame - mine : null;
+    if (dc.readyState === "open") {
+      dc.send(JSON.stringify({ t: "pong", at: m.at, behind } satisfies Control));
+    }
+    const now = useShareStore.getState().join;
+    if (now?.stage === "watching") {
+      setJoin({ ...now, delay: { behindMs: delayMs(behind, m.rtt), rttMs: m.rtt } });
+    }
+  };
+
   pc.ondatachannel = (ev) => {
     const dc = ev.channel;
     dc.binaryType = "arraybuffer";
     dc.onmessage = (e) => {
+      const m = typeof e.data === "string" ? parseControl(e.data) : null;
+      if (m?.t === "ping") {
+        void answer(dc, m);
+        return;
+      }
       chain = chain.then(() => handle(e.data)).catch(() => undefined);
     };
     dc.onopen = () => setJoin({ stage: "watching", wii });

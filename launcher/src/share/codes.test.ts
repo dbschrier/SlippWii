@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { codeKindOf, decodeCode, encodeCode } from "./codes";
-import { packChunk, parseControl, unpackChunk } from "./protocol";
+import { delayMs, packChunk, parseControl, unpackChunk } from "./protocol";
 
 const SDP = "v=0\r\no=- 4611731400430051336 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n".repeat(8);
 
@@ -51,5 +51,37 @@ describe("protocol", () => {
     expect(parseControl("not json")).toBeNull();
     expect(parseControl('{"t":"bye","reason":"wii"}')).toEqual({ t: "bye", reason: "wii" });
     expect(parseControl('{"t":"bye","reason":"whatever"}')).toEqual({ t: "bye", reason: "stopped" });
+  });
+});
+
+describe("delay messages", () => {
+  it("reads a ping and a pong, and leaves out what isn't a number", () => {
+    expect(parseControl(JSON.stringify({ t: "ping", at: 1234.5, game: "Game_1.slp", frame: 900, rtt: 80 }))).toEqual({
+      t: "ping",
+      at: 1234.5,
+      game: "Game_1.slp",
+      frame: 900,
+      rtt: 80,
+    });
+    expect(parseControl(JSON.stringify({ t: "ping", at: 1, game: "../x", frame: "9" }))).toEqual({
+      t: "ping",
+      at: 1,
+      game: null,
+      frame: null,
+      rtt: null,
+    });
+    expect(parseControl(JSON.stringify({ t: "pong", at: 1234.5, behind: 6 }))).toEqual({
+      t: "pong",
+      at: 1234.5,
+      behind: 6,
+    });
+    expect(parseControl(JSON.stringify({ t: "ping" }))).toBeNull();
+  });
+
+  it("is frames behind plus half the round trip", () => {
+    expect(delayMs(6, 80)).toBeCloseTo(140, 5); // (6 frames = 100 ms, + 40 ms)
+    expect(delayMs(0, null)).toBe(0);
+    expect(delayMs(-3, 20)).toBe(10); // (never ahead)
+    expect(delayMs(null, 80)).toBeNull();
   });
 });

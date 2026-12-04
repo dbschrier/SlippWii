@@ -7,13 +7,37 @@
  *   {"t":"end"}                                                 the game is over
  *   {"t":"bye","reason":"wii"|"stopped"}                        sharing ends: the Wii left the
  *                                                               sharer's launcher, or they stopped
+ *   {"t":"ping","at":..,"game":..,"frame":..,"rtt":..}          every 2 s, from the one sharing: its
+ *                                                               clock (ms), the game and its newest
+ *                                                               frame, the last round trip (ms)
+ *   {"t":"pong","at":..,"behind":..}                            the answer, at once: the ping's clock
+ *                                                               back, and how many frames the copy
+ *                                                               here is behind that frame (null: not
+ *                                                               the same game, or no game now)
+ *
+ * How far behind the friend watches: frames behind / 60 s, plus half the round trip (the ping's way
+ * over). From the sharer's launcher to the friend's file; the Wii to the sharer's launcher (local)
+ * and Dolphin's playback on the friend's side are not in it. A launcher before these two ignores
+ * them (parseControl gives null).
  */
 export type ByeReason = "wii" | "stopped";
 export type Control =
   | { t: "hello"; wii: string; app: string }
   | { t: "game"; name: string }
   | { t: "end" }
-  | { t: "bye"; reason: ByeReason };
+  | { t: "bye"; reason: ByeReason }
+  | { t: "ping"; at: number; game: string | null; frame: number | null; rtt: number | null }
+  | { t: "pong"; at: number; behind: number | null };
+
+const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+/** ms behind, from frames behind and the round trip (null: not known) */
+export function delayMs(behindFrames: number | null, rttMs: number | null): number | null {
+  if (behindFrames == null) {
+    return null;
+  }
+  return Math.max(0, behindFrames) * (1000 / 60) + (rttMs ?? 0) / 2;
+}
 
 export function packChunk(offset: number, bytes: Uint8Array): ArrayBuffer {
   const out = new Uint8Array(4 + bytes.length);
@@ -40,6 +64,13 @@ export function parseControl(text: string): Control | null {
     }
     if (m?.t === "bye") {
       return { t: "bye", reason: m.reason === "wii" ? "wii" : "stopped" };
+    }
+    if (m?.t === "ping" && num(m.at) != null) {
+      const game = typeof m.game === "string" && /^[A-Za-z0-9_.-]{1,80}$/.test(m.game) ? m.game : null;
+      return { t: "ping", at: m.at, game, frame: num(m.frame), rtt: num(m.rtt) };
+    }
+    if (m?.t === "pong" && num(m.at) != null) {
+      return { t: "pong", at: m.at, behind: num(m.behind) };
     }
   } catch {
     // (not ours)

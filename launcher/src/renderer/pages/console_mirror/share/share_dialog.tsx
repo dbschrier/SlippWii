@@ -8,7 +8,7 @@ import React from "react";
 
 import { EnterFade, SmoothHeight } from "@/components/motion";
 
-import { acceptJoinCode, startShare, stopShare, useShareStore } from "@/lib/share/sessions";
+import { acceptJoinCode, behindText, startShare, stopShare, useShareStore } from "@/lib/share/sessions";
 
 import { CodeToPaste, CodeToSend, StepLine } from "./code_box";
 
@@ -62,11 +62,28 @@ export const ShareDialog = ({
         <SmoothHeight>
           <EnterFade key={live ? "live" : state?.stage === "failed" ? "failed" : "steps"}>
             {live ? (
-              <Done>
-                {state.watching
-                  ? "Your friend is mirroring. Every game on this Wii goes to them as it's played."
-                  : "Your friend left. Stop, then Share again."}
-              </Done>
+              <>
+                <Done>
+                  {state.watching
+                    ? "Your friend is mirroring. Every game on this Wii goes to them as it's played."
+                    : "Your friend left. Stop, then Share again."}
+                </Done>
+                {state.watching && (behindText(state.delay) || state.delay?.rttMs != null) && (
+                  // (measured every 2 s, from this launcher to their copy of the game: for spotting a slow link)
+                  <div
+                    css={css`
+                      margin-top: 10px;
+                      font-size: 13px;
+                      color: var(--text-dim);
+                    `}
+                  >
+                    {behindText(state.delay)
+                      ? `Your friend is ${behindText(state.delay)} you`
+                      : "Measuring the delay..."}
+                    {state.delay?.rttMs != null && ` · round trip ${Math.round(state.delay.rttMs)} ms`}
+                  </div>
+                )}
+              </>
             ) : state?.stage === "failed" ? (
               <div css={warnCss}>{state.reason}</div>
             ) : (
