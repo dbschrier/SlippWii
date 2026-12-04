@@ -132,7 +132,7 @@ const setShare = (ip: string, s: ShareState) => useShareStore.setState((st) => (
 const setJoin = (s: JoinState | null) => useShareStore.setState({ join: s });
 
 const unreachable =
-  "Couldn't connect directly: one of your networks blocks it (some hotspots, school or office networks). Share your screen instead.";
+  "A network between you blocks direct links (some hotspots, school, office or mobile networks). Try another network, then share again.";
 
 /** Waits until the connection description has all its addresses (no trickling: it goes in a code) */
 function gathered(pc: RTCPeerConnection, ms = 5000): Promise<void> {
@@ -158,7 +158,8 @@ type ShareSession = { pc: RTCPeerConnection; stop: (sayBye: boolean) => void };
 const shareSessions = new Map<string, ShareSession>();
 
 /** Starts sharing a connected Wii: the Share code to send is in the store when ready */
-export async function startShare(ip: string, wiiName: string): Promise<void> {
+/** `long`: the long invite (Share with Shift held), for checking whether a link fails because of the short form */
+export async function startShare(ip: string, wiiName: string, long = false): Promise<void> {
   stopShare(ip);
   const pc = new RTCPeerConnection({ iceServers: ICE });
   const dc = pc.createDataChannel("slippwii-share", { ordered: true });
@@ -270,7 +271,7 @@ export async function startShare(ip: string, wiiName: string): Promise<void> {
 
   await pc.setLocalDescription(await pc.createOffer());
   await gathered(pc);
-  const code = await encodeCode("share", pc.localDescription!, wiiName);
+  const code = await encodeCode("share", pc.localDescription!, wiiName, long);
   log.info(`share ${wiiName}: invite made (${code.slice(0, 4)}, ${code.length} characters)`);
   noticed.add(code);
   await navigator.clipboard.writeText(code).catch(() => undefined);

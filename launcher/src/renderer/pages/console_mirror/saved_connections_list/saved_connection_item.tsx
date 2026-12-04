@@ -68,6 +68,7 @@ export const SavedConnectionItem = ({
   const navigate = useNavigate();
   const [storageOpen, setStorageOpen] = React.useState(false);
   const [shareOpen, setShareOpen] = React.useState(false);
+  const [shareLong, setShareLong] = React.useState(false);
   const [moreMenu, setMoreMenu] = React.useState<HTMLElement | null>(null);
   const shareStage = useShareStore((s) => s.shares[connection.ipAddress]?.stage);
   const sharing = shareStage === "live" || shareStage === "connecting" || shareStage === "code";
@@ -244,7 +245,11 @@ export const SavedConnectionItem = ({
                 size="small"
                 variant="outlined"
                 color={sharing ? "primary" : "inherit"}
-                onClick={() => setShareOpen(true)}
+                // (Shift held: a long invite, for telling a network that blocks the link from a short-code problem)
+                onClick={(e) => {
+                  setShareLong(e.shiftKey);
+                  setShareOpen(true);
+                }}
               >
                 {friendWatching ? Messages.inviteOn() : Messages.invite()}
               </Button>
@@ -294,7 +299,13 @@ export const SavedConnectionItem = ({
           />
         </div>
       )}
-      <ShareDialog ip={connection.ipAddress} wiiName={name} open={shareOpen} onClose={() => setShareOpen(false)} />
+      <ShareDialog
+        ip={connection.ipAddress}
+        wiiName={name}
+        open={shareOpen}
+        longCode={shareLong}
+        onClose={() => setShareOpen(false)}
+      />
       {mac && (
         <WiiStorageDialog
           wii={{ ip: connection.ipAddress, mac, name }}

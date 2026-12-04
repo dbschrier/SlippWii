@@ -1,7 +1,10 @@
 import { css } from "@emotion/react";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import ContentPasteIcon from "@mui/icons-material/ContentPaste";
+import CheckIcon from "@mui/icons-material/Check";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import Button from "@mui/material/Button";
+import CircularProgress from "@mui/material/CircularProgress";
 import React from "react";
 
 /** A code to send: shown short, copied whole with one click */
@@ -145,26 +148,158 @@ export const CodeToPaste = ({
   );
 };
 
-export const StepLine = ({ n, children }: React.PropsWithChildren<{ n?: number }>) => (
+/** A step's state: still to come, the one to do now, under way, or done */
+export type StepState = "todo" | "active" | "working" | "done";
+
+/**
+ * One numbered step of Share or Spectate: a mark that says where it stands (a number, a spinner, a
+ * check), its title, and under it what to do now (only while it is the step to do)
+ */
+export const Step = ({
+  n,
+  state,
+  title,
+  last,
+  children,
+}: React.PropsWithChildren<{ n: number; state: StepState; title: React.ReactNode; last?: boolean }>) => (
   <div
     css={css`
       display: flex;
-      gap: 10px;
-      align-items: baseline;
-      margin: 18px 0 8px;
-      font-size: 15px;
+      gap: 14px;
     `}
   >
-    {n != null && (
-      <span
+    <div
+      css={css`
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      `}
+    >
+      <div
         css={css`
-          color: #8ccfff;
-          font-weight: 600;
+          width: 28px;
+          height: 28px;
+          flex-shrink: 0;
+          border-radius: 50%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 13px;
+          font-weight: 700;
+          transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+          ${state === "done"
+            ? "background: rgba(76, 215, 135, 0.16); color: #4cd787;"
+            : state === "todo"
+            ? "border: 1.5px solid rgba(255, 255, 255, 0.18); color: var(--text-dim);"
+            : "background: #5db8ff; color: #0b1628;"}
         `}
       >
-        {n}.
-      </span>
+        {state === "done" ? (
+          <CheckIcon sx={{ fontSize: 18 }} />
+        ) : state === "working" ? (
+          <CircularProgress size={14} thickness={6} sx={{ color: "#0b1628" }} />
+        ) : (
+          n
+        )}
+      </div>
+      {!last && (
+        <div
+          css={css`
+            flex: 1;
+            width: 1.5px;
+            min-height: 14px;
+            margin: 4px 0;
+            background: rgba(255, 255, 255, 0.1);
+          `}
+        />
+      )}
+    </div>
+    <div
+      css={css`
+        flex: 1;
+        min-width: 0;
+        padding: 3px 0 ${last ? 0 : 18}px;
+      `}
+    >
+      <div
+        css={css`
+          font-size: 15px;
+          font-weight: 600;
+          color: ${state === "todo" ? "var(--text-dim)" : "var(--text-primary)"};
+        `}
+      >
+        {title}
+      </div>
+      {children && (state === "active" || state === "working") && (
+        <div
+          css={css`
+            margin-top: 12px;
+          `}
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  </div>
+);
+
+/** The end of the steps: connected (or, for `tone` "quiet", a calm note such as "your friend left") */
+export const Outcome = ({
+  title,
+  text,
+  tone = "good",
+}: {
+  title: string;
+  text?: string;
+  tone?: "good" | "quiet" | "problem";
+}) => (
+  <div
+    css={css`
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      padding: 18px 12px 6px;
+    `}
+  >
+    <div
+      css={css`
+        width: 52px;
+        height: 52px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 4px;
+        background: ${tone === "good"
+          ? "rgba(76, 215, 135, 0.14)"
+          : tone === "problem"
+          ? "rgba(242, 153, 74, 0.14)"
+          : "rgba(255, 255, 255, 0.07)"};
+        color: ${tone === "good" ? "#4cd787" : tone === "problem" ? "#f2994a" : "var(--text-secondary)"};
+      `}
+    >
+      {tone === "problem" ? <ErrorOutlineIcon sx={{ fontSize: 28 }} /> : <CheckIcon sx={{ fontSize: 28 }} />}
+    </div>
+    <div
+      css={css`
+        font-size: 17px;
+        font-weight: 600;
+      `}
+    >
+      {title}
+    </div>
+    {text && (
+      <div
+        css={css`
+          color: var(--text-secondary);
+          font-size: 14px;
+          max-width: 400px;
+        `}
+      >
+        {text}
+      </div>
     )}
-    <span>{children}</span>
   </div>
 );
