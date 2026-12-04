@@ -49,6 +49,8 @@ export default function setupShareIpc({
   });
 
   ipc_shareStop.main!.handle(async ({ id }) => {
+    // (a last look first: the game's end, and its header filled in, are not left behind)
+    await tails.get(id)?.look();
     tails.get(id)?.stop();
     tails.delete(id);
     return {};
