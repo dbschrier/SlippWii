@@ -1,4 +1,5 @@
 import type { AccountInfo, CardInfo, LatestRelease, SetupProgress, SetupResult } from "@card_setup/types";
+import type { CheckItem } from "@card_setup/verify";
 import { css, keyframes } from "@emotion/react";
 import styled from "@emotion/styled";
 import AlbumOutlinedIcon from "@mui/icons-material/AlbumOutlined";
@@ -22,6 +23,8 @@ import { older } from "@/lib/versions";
 import { StepContainer } from "@/pages/quick_start/step_container";
 import slippwiiLogo from "@/styles/images/slippwii_logo.svg";
 import { platformTitleBarStyles } from "@/styles/platform_title_bar_styles";
+
+import { CardCheck } from "./card_check";
 
 /**
  * Wii Setup: Slippi Launcher's own setup screen (its layout, Skip setup, Back / Next and the step
@@ -397,11 +400,37 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
   }, [accounts, uid]);
 
   const card = cards?.find((c) => c.root === root);
+
+  // The chosen drive checked (reads only): when chosen, when what is on it changes, after setting up
+  const [check, setCheck] = React.useState<{ root: string; items: CheckItem[] | null; error?: string } | null>(null);
+  const cardVersion = card?.contents.slippwiiVersion ?? null;
+  const cardMelee = card?.contents.hasMelee ?? false;
+  React.useEffect(() => {
+    // (not once set up: setup read every file back itself, and ejects the card)
+    if (!root || busy || step === Step.DONE) {
+      return;
+    }
+    let alive = true;
+    setCheck((c) => (c?.root === root ? c : { root, items: null }));
+    setup.check(root).then(
+      (items) => alive && setCheck({ root, items }),
+      (err) => alive && setCheck({ root, items: null, error: err instanceof Error ? err.message : String(err) }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [root, cardVersion, cardMelee, result, busy, step]);
+  const checkHere = check?.root === root ? check : null;
   // (SlippWii plays Melee from the SD card or a USB drive: one on any drive plugged in here counts)
   const meleeElsewhere = !!cards?.some((c) => c.root !== root && c.contents.hasMelee);
   const account = accounts?.find((a) => a.uid === uid);
   const have = card?.contents.slippwiiVersion ?? null;
-  const needsInstall = !!latest && (!have || have === "unknown" || older(have, latest.version));
+  // (SlippWii's files changed or missing, or an install that stopped: put back, even at the same version)
+  const repair = !!checkHere?.items?.some(
+    (i) => (i.id === "slippwii" && i.status !== "ok" && i.status !== "info") || i.id === "interrupted",
+  );
+  const meleeProblem = checkHere?.items?.find((i) => i.id.startsWith("melee") && i.status === "problem");
+  const needsInstall = !!latest && (!have || have === "unknown" || older(have, latest.version) || repair);
   const accountThere = !!account && !!card?.contents.accounts.includes(account.connectCode);
   const room = card && latest ? card.freeBytes >= latest.sizeBytes * 2 + 20 * MB : true;
   const canRun = !!card && !busy && room && (needsInstall || !!account) && !(!latest && !have);
@@ -466,7 +495,12 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
     s === Step.MELEE
       ? !!isoPath
       : s === Step.CARD
-      ? !!card && cards?.length === 1 && (!card.fileSystem || FAT.test(card.fileSystem))
+      ? !!card &&
+        cards?.length === 1 &&
+        (!card.fileSystem || FAT.test(card.fileSystem)) &&
+        // (on by itself only once the check found nothing to fix: else it stays, to be read)
+        !!checkHere?.items &&
+        !checkHere.items.some((i) => i.status === "problem")
       : s === Step.SET_UP
       ? !!card && !!latest && !result && !needsInstall && (!account || accountThere)
       : false;
@@ -615,6 +649,7 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
                 );
               })
             )}
+            {card && <CardCheck items={checkHere?.items ?? null} error={checkHere?.error} />}
           </StepContainer>
         );
       case Step.SET_UP:
@@ -636,7 +671,10 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
           : !latest && !latestError
           ? { kind: "connecting" as const, label: "Checking" }
           : needsInstall
-          ? { kind: "ready" as const, label: have ? "Update" : "Install" }
+          ? {
+              kind: "ready" as const,
+              label: repair && have && !older(have, latest!.version) ? "Repair" : have ? "Update" : "Install",
+            }
           : { kind: "connected" as const, label: "Up to date" };
         const accountPill = done
           ? {
@@ -661,13 +699,17 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
                     ? `Can't be downloaded right now (${latestError})`
                     : done
                     ? result?.installed
-                      ? `Version ${result.installed}`
+                      ? `Version ${result.installed}${
+                          result.verified ? ` · all ${result.verified} files read back and checked` : ""
+                        }`
                       : `Version ${have ?? ""}`
                     : !latest
                     ? "Checking the latest release..."
                     : needsInstall
                     ? have
-                      ? `${have} to ${latest.version}`
+                      ? repair && !older(have, latest.version)
+                        ? `Version ${have}: puts back the files that changed or went missing`
+                        : `${have} to ${latest.version}`
                       : `Version ${latest.version}, signed by SlippWii`
                     : `Version ${have}`}
                   {busy && progress?.total && progress.step === "install" ? (
@@ -703,14 +745,27 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
                       : "Your login and recent connect codes"}
                   </Tile>
                 )}
-                {card && !card.contents.hasMelee && !meleeElsewhere && !done && (
+                {card && meleeProblem && !done ? (
                   <Tile
                     icon={<AlbumOutlinedIcon className="tile-icon" />}
                     title="Melee"
-                    pill={{ kind: "offline", label: "Optional here" }}
+                    pill={{ kind: "offline", label: "Needs a fix" }}
                   >
-                    On your USB drive is fine. Or add your NTSC 1.02 disc image to this card&apos;s games folder.
+                    {meleeProblem.title}. {meleeProblem.detail}
                   </Tile>
+                ) : (
+                  card &&
+                  !card.contents.hasMelee &&
+                  !meleeElsewhere &&
+                  !done && (
+                    <Tile
+                      icon={<AlbumOutlinedIcon className="tile-icon" />}
+                      title="Melee"
+                      pill={{ kind: "offline", label: "Optional here" }}
+                    >
+                      On your USB drive is fine. Or add your NTSC 1.02 disc image to this card&apos;s games folder.
+                    </Tile>
+                  )
                 )}
                 {error && (
                   <div
@@ -755,7 +810,13 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
                       onClick={() => void go()}
                       sx={{ minWidth: 220, py: 1.2, fontSize: 16 }}
                     >
-                      {busy ? "Installing..." : "Install"}
+                      {busy
+                        ? repair && !older(have ?? "0", latest?.version ?? "0")
+                          ? "Repairing..."
+                          : "Installing..."
+                        : repair && have && latest && !older(have, latest.version)
+                        ? "Repair"
+                        : "Install"}
                     </Button>
                   )}
                 </Box>

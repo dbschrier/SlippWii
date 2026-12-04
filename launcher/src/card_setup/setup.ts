@@ -8,6 +8,7 @@ import { chooseRelease, readBundledRelease, readSavedReleases, saveRelease } fro
 import { inspectCard, listCards } from "./cards";
 import { ejectCard, keepSpotlightOff } from "./eject";
 import {
+  ipc_cardSetupCheck,
   ipc_cardSetupChooseIso,
   ipc_cardSetupEject,
   ipc_cardSetupFindIso,
@@ -20,6 +21,7 @@ import {
 import { findMeleeIso, MELEE_EXTENSIONS } from "./melee_iso";
 import { installRelease, LATEST_MANIFEST_URL, readManifest, zipMatches } from "./release";
 import type { SetupProgress, SetupResult } from "./types";
+import { checkCard, compareRelease } from "./verify";
 
 const log = electronLog.scope("card_setup");
 
@@ -134,6 +136,18 @@ export default function setupCardSetupIpc() {
       await installRelease(zip, root, card.freeBytes, (name, done, total) =>
         progress({ root, step: "install", detail: name, done, total }),
       );
+      // (read back, every file, as the Wii's own updater does: a card that took a file wrongly is told)
+      progress({ root, step: "verify" });
+      const back = await compareRelease(zip, root);
+      const bad = [...back.missing, ...back.changed];
+      if (bad.length) {
+        throw new Error(
+          `SlippWii was written, but ${bad.length} of ${back.total} files did not read back the same (${bad
+            .slice(0, 3)
+            .join(", ")}). The card may be failing: try again, or another card.`,
+        );
+      }
+      result.verified = back.total;
       result.installed = m.version;
       log.info(`installed SlippWii ${m.version} (${chosen.from}) on ${root}`);
     }
@@ -148,6 +162,27 @@ export default function setupCardSetupIpc() {
     }
     progress({ root, step: "done" });
     return result;
+  });
+
+  /** this computer's copy of one SlippWii release, to check a card against: the launcher's own or one kept */
+  const releaseZip = async (version: string): Promise<Buffer | null> => {
+    for (const dir of [bundledDir(), path.join(savedDir(), version)]) {
+      const r = await readBundledRelease(dir);
+      if (r?.zip && r.manifest.version === version) {
+        return r.zip;
+      }
+    }
+    return null;
+  };
+
+  ipc_cardSetupCheck.main!.handle(async ({ root }) => {
+    const card = (await listCards()).find((c) => c.root === root);
+    if (!card) {
+      throw new Error("That card is no longer plugged in");
+    }
+    const { slippwiiVersion: version } = await inspectCard(root);
+    const zip = version && version !== "unknown" ? await releaseZip(version) : null;
+    return checkCard({ root, fileSystem: card.fileSystem, freeBytes: card.freeBytes, version, zip });
   });
 
   ipc_cardSetupEject.main!.handle(async ({ root }) => {

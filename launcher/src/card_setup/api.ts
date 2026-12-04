@@ -1,5 +1,6 @@
 /* eslint-disable import/no-default-export */
 import {
+  ipc_cardSetupCheck,
   ipc_cardSetupChooseIso,
   ipc_cardSetupEject,
   ipc_cardSetupFindIso,
@@ -29,6 +30,9 @@ const cardSetupApi: CardSetupService = {
   },
   async setUp(root, { install, uid }) {
     return (await ipc_cardSetupRun.renderer!.trigger({ root, install, uid })).result;
+  },
+  async check(root) {
+    return (await ipc_cardSetupCheck.renderer!.trigger({ root })).result;
   },
   async eject(root) {
     await ipc_cardSetupEject.renderer!.trigger({ root });

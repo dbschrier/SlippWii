@@ -127,9 +127,9 @@ export function zipMatches(zip: Buffer, m: ReleaseManifest): boolean {
   return zip.length === m.size && crypto.createHash("sha256").update(zip).digest("hex") === m.sha256;
 }
 
-type ZipEntry = { name: string; size: number; read: () => Promise<Buffer> };
+export type ZipEntry = { name: string; size: number; read: () => Promise<Buffer> };
 
-function zipEntries(zip: Buffer): Promise<ZipEntry[]> {
+export function zipEntries(zip: Buffer): Promise<ZipEntry[]> {
   return new Promise((resolve, reject) => {
     yauzl.fromBuffer(zip, { lazyEntries: true }, (err, z) => {
       if (err || !z) {
