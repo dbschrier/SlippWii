@@ -177,7 +177,7 @@ const PlayerCell = ({
   dim,
 }: {
   player: Game["players"][number];
-  now?: { stocks: number; percent: number };
+  now?: { stocks: number; percent: number; ko?: boolean };
   align: "left" | "right";
   winner: boolean;
   dim: boolean;
@@ -257,6 +257,9 @@ const PlayerCell = ({
                 font-weight: 700;
                 font-variant-numeric: tabular-nums;
                 color: ${percentColor(now.percent)};
+                /* (hidden while KO'd, as Melee's own HUD does: the stock goes first, the percent
+                   comes back as 0% on the revival platform; its room is kept, so nothing moves) */
+                visibility: ${now.ko ? "hidden" : "visible"};
               `}
             >
               {Math.floor(now.percent)}%

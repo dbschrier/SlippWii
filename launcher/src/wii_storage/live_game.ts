@@ -5,8 +5,13 @@
  * A .slp file: a 15-byte UBJSON head ("{U\x03raw[$U#l" and the raw part's length, 0 while being
  * written), then events. The first event (0x35) gives every event's size. A post-frame update
  * (0x38) holds, for one player on one frame: frame (i32 at 1), player index (u8 at 5: 0 to 3, the
- * port less one), follower (u8 at 6),
+ * port less one), follower (u8 at 6), action state (u16 at 8),
  * percent (f32 at 0x16), stocks (u8 at 0x21). Game end is 0x39. Big-endian throughout.
+ *
+ * A KO: Melee takes the stock away on the frame the player is KO'd (a death action state, 0x00 to
+ * 0x0A; 0x0B once out of the game) but keeps their percent until they are back on the revival
+ * platform (0x0C), 45 to 60 frames later in tonight's games. Its own HUD hides the percent in
+ * between; `ko` lets the preview do the same.
  */
 import fs from "fs";
 
@@ -16,7 +21,10 @@ const EV_POST_FRAME = 0x38;
 const EV_GAME_END = 0x39;
 
 /** port: 1 to 4, as GameInfo's players number them */
-export type LivePlayer = { port: number; stocks: number; percent: number };
+export type LivePlayer = { port: number; stocks: number; percent: number; ko: boolean };
+
+/** the death action states (DeadDown to DeadUpFallHitCameraIce) and Sleep (out of the game) */
+const LAST_DEAD_STATE = 0x0b;
 export type LiveGame = { frame: number; players: LivePlayer[]; ended: boolean };
 
 export class LiveGameReader {
@@ -92,7 +100,12 @@ export class LiveGameReader {
         const follower = buf[i + 6];
         if (!follower) {
           this.frame = Math.max(this.frame, frame);
-          this.players.set(port, { port, percent: buf.readFloatBE(i + 0x16), stocks: buf[i + 0x21] });
+          this.players.set(port, {
+            port,
+            percent: buf.readFloatBE(i + 0x16),
+            stocks: buf[i + 0x21],
+            ko: buf.readUInt16BE(i + 8) <= LAST_DEAD_STATE,
+          });
         }
       } else if (cmd === EV_GAME_END) {
         this.ended = true;

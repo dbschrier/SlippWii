@@ -27,6 +27,33 @@ const realReplays = (() => {
 })();
 
 describe("LiveGameReader", () => {
+  it.each(realReplays.slice(0, 2))("marks a KO from the stock lost until the revival platform (%s)", async (file) => {
+    // (frame by frame, as the preview would see it: each stock lost is a KO until the platform)
+    const ref = new SlippiGame(file);
+    const settings = ref.getSettings()!;
+    const frames = ref.getFrames();
+    const reader = new LiveGameReader(file);
+    const g = (await reader.look())!;
+    expect(g.players.every((p) => typeof p.ko === "boolean")).toBe(true);
+    let checked = 0;
+    for (const p of settings.players) {
+      let prevStocks: number | null = null;
+      for (let f = -123; frames[f]; f++) {
+        const post = frames[f].players[p.playerIndex]?.post;
+        if (!post || post.stocksRemaining == null) {
+          continue;
+        }
+        if (prevStocks !== null && post.stocksRemaining < prevStocks) {
+          // (the stock is gone on this frame, the percent still the KO's: hidden then)
+          expect(post.actionStateId!).toBeLessThanOrEqual(0x0b);
+          checked++;
+        }
+        prevStocks = post.stocksRemaining;
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it("gives nothing for a file not there, or not begun", async () => {
     const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), "sw-live-"));
     expect(await new LiveGameReader(path.join(dir, "none.slp")).look()).toBeNull();
@@ -68,6 +95,7 @@ describe("LiveGameReader", () => {
         const post = latest.players[index]?.post;
         expect(pl.stocks).toBe(post?.stocksRemaining);
         expect(pl.percent).toBeCloseTo(post?.percent ?? 0, 3);
+        expect(pl.ko).toBe((post?.actionStateId ?? 0) <= 0x0b);
       }
       expect(g.ended).toBe(!!ref.getGameEnd());
       await fs.promises.rm(dir, { recursive: true, force: true });

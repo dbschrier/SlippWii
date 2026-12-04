@@ -30,7 +30,8 @@ export type StorageProgress = { ip: string; name: string; done: number; size: nu
 /** A game as it is played: the latest frame, each player's stocks and percent, and the timer */
 export type LivePreview = {
   frame: number;
-  players: { port: number; stocks: number; percent: number }[];
+  /** ko: off screen after losing a stock, until back on the revival platform (Melee hides the percent) */
+  players: { port: number; stocks: number; percent: number; ko?: boolean }[];
   ended: boolean;
   /** seconds left on a counting-down timer; seconds played otherwise */
   clockSeconds: number;
