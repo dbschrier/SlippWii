@@ -1,7 +1,65 @@
-<!-- The SlippWii Launcher icon: SlippWii's wordmark, "Slipp" over a green "Wii", on a dark rounded
-     square. The source for every app icon: npm run icons (scripts/make_icons.js). -->
+<!-- The SlippWii Launcher icon: SlippWii's wordmark, "Slipp" over a green "Wii", under water, as Wii
+     Setup's screen is (light shining down from the surface, soft shafts, bubbles rising). The
+     source for every app icon: npm run icons (scripts/make_icons.js). -->
 <svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg">
-  <rect x="40" y="40" width="944" height="944" rx="210" fill="#0E1218" stroke="#2F8FE0" stroke-width="18"/>
-  <text x="512" y="490" text-anchor="middle" font-family="Barlow" font-weight="700" font-size="330" fill="#FFFFFF">Slipp</text>
-  <text x="512" y="810" text-anchor="middle" font-family="Barlow" font-weight="700" font-size="330" fill="#21BA45">Wii</text>
+  <defs>
+    <clipPath id="tile"><rect x="40" y="40" width="944" height="944" rx="210"/></clipPath>
+    <!-- the water: lighter near the surface, deep below -->
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a6fb3"/>
+      <stop offset="0.45" stop-color="#123a66"/>
+      <stop offset="1" stop-color="#06142a"/>
+    </linearGradient>
+    <!-- the surface's light, top middle -->
+    <radialGradient id="glow" cx="0.5" cy="0" r="0.65">
+      <stop offset="0" stop-color="#d8f0ff" stop-opacity="0.75"/>
+      <stop offset="0.45" stop-color="#8fcbff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#8fcbff" stop-opacity="0"/>
+    </radialGradient>
+    <!-- a shaft of light, fading as it goes down -->
+    <linearGradient id="shaft" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e2f4ff" stop-opacity="0.5"/>
+      <stop offset="0.6" stop-color="#9fd4ff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#9fd4ff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-5%" width="140%" height="110%"><feGaussianBlur stdDeviation="14"/></filter>
+    <!-- a bubble: clear, a bright rim, a shine up and to the left -->
+    <radialGradient id="bubble" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="0.85" stop-color="#dcf0ff" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.55"/>
+    </radialGradient>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect x="40" y="40" width="944" height="944" fill="url(#water)"/>
+    <rect x="40" y="40" width="944" height="944" fill="url(#glow)"/>
+    <!-- the shafts, fanning out from just above the top middle -->
+    <g filter="url(#soft)">
+      <polygon points="470,0 530,0 300,1024 150,1024" fill="url(#shaft)"/>
+      <polygon points="490,0 545,0 520,1024 400,1024" fill="url(#shaft)" opacity="0.8"/>
+      <polygon points="505,0 560,0 760,1024 640,1024" fill="url(#shaft)"/>
+      <polygon points="520,0 570,0 960,1024 860,1024" fill="url(#shaft)" opacity="0.7"/>
+    </g>
+    <!-- the bubbles, rising up the right and left sides -->
+    <g>
+      <circle cx="840" cy="760" r="52" fill="url(#bubble)" stroke="#ffffff" stroke-opacity="0.6" stroke-width="5"/>
+      <circle cx="822" cy="742" r="11" fill="#ffffff" fill-opacity="0.7"/>
+      <circle cx="770" cy="880" r="26" fill="url(#bubble)" stroke="#ffffff" stroke-opacity="0.55" stroke-width="4"/>
+      <circle cx="762" cy="872" r="6" fill="#ffffff" fill-opacity="0.65"/>
+      <circle cx="878" cy="600" r="18" fill="url(#bubble)" stroke="#ffffff" stroke-opacity="0.5" stroke-width="4"/>
+      <circle cx="160" cy="840" r="34" fill="url(#bubble)" stroke="#ffffff" stroke-opacity="0.55" stroke-width="4"/>
+      <circle cx="149" cy="829" r="8" fill="#ffffff" fill-opacity="0.65"/>
+      <circle cx="210" cy="700" r="14" fill="url(#bubble)" stroke="#ffffff" stroke-opacity="0.45" stroke-width="3.5"/>
+    </g>
+    <!-- the wordmark, with a soft shadow so it stands off the water -->
+    <g font-family="Barlow" font-weight="700" font-size="300" text-anchor="middle">
+      <text x="512" y="486" fill="#03101f" fill-opacity="0.45" transform="translate(0 10)">Slipp</text>
+      <text x="512" y="776" fill="#03101f" fill-opacity="0.45" transform="translate(0 10)">Wii</text>
+      <text x="512" y="486" fill="#FFFFFF">Slipp</text>
+      <text x="512" y="776" fill="#21BA45">Wii</text>
+    </g>
+  </g>
+  <!-- the edge, as before -->
+  <rect x="40" y="40" width="944" height="944" rx="210" fill="none" stroke="#5db8ff" stroke-opacity="0.55" stroke-width="14"/>
 </svg>
