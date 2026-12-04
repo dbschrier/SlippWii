@@ -514,6 +514,21 @@ export const WiiStorageDialog = ({ wii, open, onClose }: { wii: WiiRef; open: bo
             `}
           >
             Nothing here on the Wii.
+            {tab === "replays" && (
+              // (the one place this is said: where someone looks for the Wii's replays and finds none)
+              <div
+                css={css`
+                  margin: 10px auto 0;
+                  max-width: 420px;
+                  font-size: 13px;
+                  line-height: 1.5;
+                  opacity: 0.8;
+                `}
+              >
+                Games you mirror are saved on this computer. For the Wii to save them too, turn on Slippi Replays in
+                SlippWii and use two drives (SD card and USB): they go on the one Melee isn&apos;t on.
+              </div>
+            )}
           </div>
         ) : tab === "replays" ? (
           groupByDay(files, (f) => replayDateFromName(f.name), new Date()).map((day) => (
