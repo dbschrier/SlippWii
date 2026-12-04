@@ -16,6 +16,7 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 
 import { Bubbles } from "@/components/bubbles";
+import { LightRays } from "@/components/light_rays";
 import { StatusPill } from "@/components/status_pill";
 import { useMousetrap } from "@/lib/hooks/use_mousetrap";
 import { useIsoPath } from "@/lib/hooks/use_settings";
@@ -838,6 +839,7 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
 
   return (
     <OuterBox standalone={standalone} display="flex" flexDirection="column">
+      <LightRays />
       <Bubbles />
       {/* The brand and Skip setup, as an installer's top line */}
       <Box display="flex" alignItems="center" justifyContent="space-between" mb={2}>
