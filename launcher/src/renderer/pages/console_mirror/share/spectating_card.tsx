@@ -14,8 +14,7 @@ import Collapse from "@mui/material/Collapse";
 import React from "react";
 
 import { StatusPill } from "@/components/status_pill";
-import type { Delay } from "@/lib/share/sessions";
-import { behindText, openJoinPanel, stopJoin, useShareStore, watchFriend } from "@/lib/share/sessions";
+import { openJoinPanel, stopJoin, useShareStore, watchFriend } from "@/lib/share/sessions";
 
 import { GamePreview } from "../saved_connections_list/game_preview";
 
@@ -72,7 +71,7 @@ const SpectatingBody = ({
   menu,
   setMenu,
 }: {
-  join: { wii: string; file?: string; game?: string; delay?: Delay };
+  join: { wii: string; file?: string; game?: string };
   menu: HTMLElement | null;
   setMenu: (el: HTMLElement | null) => void;
 }) => {
@@ -133,15 +132,6 @@ const SpectatingBody = ({
               `}
             >
               Shared by a friend
-              {behindText(join.delay) && (
-                <Tooltip
-                  title={`From your friend's launcher to yours, measured every 2 seconds${
-                    join.delay?.rttMs != null ? ` (network round trip ${Math.round(join.delay.rttMs)} ms)` : ""
-                  }. Dolphin's own playback is not counted.`}
-                >
-                  <span> · {behindText(join.delay)}</span>
-                </Tooltip>
-              )}
             </span>
           </div>
           <div

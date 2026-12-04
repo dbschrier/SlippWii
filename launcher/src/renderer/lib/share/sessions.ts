@@ -2,6 +2,7 @@ import { ConnectionStatus } from "@console/types";
 import { codeKindOf, decodeCode, encodeCode } from "@share/codes";
 import type { Control } from "@share/protocol";
 import { delayMs, packChunk, parseControl, unpackChunk } from "@share/protocol";
+import electronLog from "electron-log";
 import { create } from "zustand";
 
 import { useConsoleDiscoveryStore } from "@/lib/hooks/use_console_discovery";
@@ -17,20 +18,43 @@ const ICE: RTCIceServer[] = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun
 const BUFFER_MOST = 4 * 1024 * 1024; // (pieces wait while this much is still unsent)
 const PING_MS = 2000; // (how often the delay is measured)
 
-/** How far behind the friend watches, measured every 2 s (protocol.ts): ms behind, and the round trip */
-export type Delay = { behindMs: number | null; rttMs: number | null };
+const LOG_EVERY_MS = 30000; // (a summary of the delay in the log, not each measurement)
+const log = electronLog.scope("share");
 
-/** "about 40 ms behind", "about 1.2 s behind" (null: not measured yet, or between games) */
-export function behindText(d: Delay | undefined): string | null {
-  if (d?.behindMs == null) {
-    return null;
-  }
-  // (under a second in ms, rounded to 10; above, in seconds)
-  const ms = d.behindMs;
-  if (ms < 1000) {
-    return `about ${Math.max(10, Math.round(ms / 10) * 10)} ms behind`;
-  }
-  return `about ${ms < 10000 ? (ms / 1000).toFixed(1) : Math.round(ms / 1000)} s behind`;
+/**
+ * How far behind the friend watches (protocol.ts), for the log only (never shown): measured every
+ * 2 s, written every 30 s as one line, e.g.
+ *   share SchrierWII, the friend: 42 ms behind on average, 61 ms at most; round trip 18 ms (15 samples)
+ */
+function delayLog(label: string) {
+  let behind: number[] = [];
+  let rtts: number[] = [];
+  let since = performance.now();
+  const avg = (a: number[]) => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
+  return (behindMs: number | null, rttMs: number | null) => {
+    if (behindMs != null) {
+      behind.push(behindMs);
+    }
+    if (rttMs != null) {
+      rtts.push(rttMs);
+    }
+    if (performance.now() - since < LOG_EVERY_MS || (!behind.length && !rtts.length)) {
+      return;
+    }
+    log.info(
+      `${label}: ${
+        behind.length
+          ? `${avg(behind)} ms behind on average, ${Math.round(Math.max(...behind))} ms at most`
+          : "no game to measure"
+      }; round trip ${rtts.length ? `${avg(rtts)} ms` : "not measured"} (${Math.max(
+        behind.length,
+        rtts.length,
+      )} samples)`,
+    );
+    behind = [];
+    rtts = [];
+    since = performance.now();
+  };
 }
 
 /** The newest frame of a game file here (null: no game in it yet, or it ended) */
@@ -46,14 +70,14 @@ const baseName = (p: string) => p.split(/[\\/]/).pop()!;
 export type ShareState =
   | { stage: "code"; code: string } // waiting for the friend's Join code
   | { stage: "connecting" }
-  | { stage: "live"; watching: boolean; delay?: Delay }
+  | { stage: "live"; watching: boolean }
   | { stage: "failed"; reason: string }
   | { stage: "stopped" };
 
 export type JoinState =
   | { stage: "code"; code: string } // send this Join code back
   | { stage: "connecting" }
-  | { stage: "watching"; wii: string; game?: string; file?: string; delay?: Delay }
+  | { stage: "watching"; wii: string; game?: string; file?: string }
   | { stage: "failed"; reason: string }
   | { stage: "stopped" }
   // (it ended without the spectator asking: why, for the pop-up)
@@ -167,6 +191,7 @@ export async function startShare(ip: string, wiiName: string): Promise<void> {
   // How far behind the friend is: a ping every 2 s with the game's newest frame here; the pong says
   // how many frames their copy is behind it
   let rtt: number | null = null;
+  const noteDelay = delayLog(`share ${wiiName}, the friend`);
   const ping = setInterval(() => {
     if (dc.readyState !== "open") {
       return;
@@ -182,10 +207,7 @@ export async function startShare(ip: string, wiiName: string): Promise<void> {
       return;
     }
     rtt = performance.now() - m.at;
-    const now = useShareStore.getState().shares[ip];
-    if (now?.stage === "live") {
-      setShare(ip, { ...now, delay: { behindMs: delayMs(m.behind, rtt), rttMs: rtt } });
-    }
+    noteDelay(delayMs(m.behind, rtt), rtt);
   };
 
   dc.onopen = () => {
@@ -289,14 +311,7 @@ export async function startJoin(shareCode: string): Promise<void> {
           await share.joinEnd(file);
         }
         file = await share.joinBegin(wii, m.name);
-        const was = useShareStore.getState().join;
-        setJoin({
-          stage: "watching",
-          wii,
-          game: m.name,
-          file,
-          delay: was?.stage === "watching" ? was.delay : undefined,
-        });
+        setJoin({ stage: "watching", wii, game: m.name, file });
       } else if (m?.t === "end" && file) {
         await share.joinEnd(file);
         file = null;
@@ -319,16 +334,14 @@ export async function startJoin(shareCode: string): Promise<void> {
 
   // A ping: answered at once (not after the game's pieces still being written), with how many
   // frames the copy here is behind the sharer's newest
+  const noteDelay = delayLog(`spectate ${offer.name ?? "a friend's Wii"}, this launcher`);
   const answer = async (dc: RTCDataChannel, m: Extract<Control, { t: "ping" }>) => {
     const mine = file && m.game && baseName(file) === m.game ? await newestFrame(file) : null;
     const behind = m.frame != null && mine != null ? m.frame - mine : null;
     if (dc.readyState === "open") {
       dc.send(JSON.stringify({ t: "pong", at: m.at, behind } satisfies Control));
     }
-    const now = useShareStore.getState().join;
-    if (now?.stage === "watching") {
-      setJoin({ ...now, delay: { behindMs: delayMs(behind, m.rtt), rttMs: m.rtt } });
-    }
+    noteDelay(delayMs(behind, m.rtt), m.rtt);
   };
 
   pc.ondatachannel = (ev) => {

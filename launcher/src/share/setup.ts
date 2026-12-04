@@ -16,6 +16,7 @@ import {
   ipc_shareStop,
 } from "./ipc";
 import { FileAssembler, FileTail } from "./tail";
+import { safeName } from "./safe_name";
 
 /**
  * Share and Join, the main process's part: following the mirror's growing replay for Share; for
@@ -56,7 +57,7 @@ export default function setupShareIpc({
     return {};
   });
 
-  const safe = (s: string) => s.replace(/[^A-Za-z0-9 _.-]/g, "").trim() || "Wii";
+  const safe = safeName;
 
   // Games watched with Spectate: kept in Friends/<Wii>, or (Keep games I spectate off) in a
   // temporary folder, each deleted when the next game begins and all when spectating stops
