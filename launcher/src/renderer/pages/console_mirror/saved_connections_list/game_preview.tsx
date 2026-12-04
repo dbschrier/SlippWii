@@ -169,6 +169,35 @@ const GameStrip = ({ seen, live }: { seen: Seen; live: boolean }) => {
   );
 };
 
+/** A stock lost: it swells, flashes and fades (about Melee's own stock bursting), then is gone */
+const stockLost = keyframes`
+  0% { transform: scale(1); opacity: 1; filter: brightness(1); }
+  30% { transform: scale(1.5); opacity: 1; filter: brightness(2.2); }
+  100% { transform: scale(1.9); opacity: 0; filter: brightness(2.2); }
+`;
+const LOST_MS = 650;
+
+/**
+ * The stocks a player has, and for a moment the ones just lost (drawn after them, bursting). Only a
+ * loss seen as it happens bursts: a preview opened mid-game shows the count as it is.
+ */
+const useLostStocks = (stocks: number) => {
+  const last = React.useRef(stocks);
+  const [lost, setLost] = React.useState(0);
+  React.useEffect(() => {
+    const before = last.current;
+    last.current = stocks;
+    if (stocks >= before) {
+      setLost(0);
+      return;
+    }
+    setLost(before - stocks);
+    const t = setTimeout(() => setLost(0), LOST_MS);
+    return () => clearTimeout(t);
+  }, [stocks]);
+  return lost;
+};
+
 const PlayerCell = ({
   player,
   now,
@@ -185,6 +214,7 @@ const PlayerCell = ({
   const name = player.connectCode || player.tag || (player.type === 1 ? "CPU" : `Player ${player.port}`);
   const icon = getCharacterIcon(player.characterId ?? undefined, player.characterColor ?? undefined);
   const stocks = now?.stocks ?? player.startStocks ?? 4;
+  const lost = useLostStocks(stocks);
   return (
     <div
       css={css`
@@ -236,7 +266,27 @@ const PlayerCell = ({
             `}
           >
             {stocks <= 4 ? (
-              Array.from({ length: stocks }, (_, i) => <img key={i} src={icon} width={14} height={14} alt="" />)
+              <>
+                {Array.from({ length: stocks }, (_, i) => (
+                  <img key={i} src={icon} width={14} height={14} alt="" />
+                ))}
+                {Array.from({ length: Math.min(lost, 4 - stocks) }, (_, i) => (
+                  <img
+                    key={`lost-${stocks + i}`}
+                    src={icon}
+                    width={14}
+                    height={14}
+                    alt=""
+                    css={css`
+                      animation: ${stockLost} ${LOST_MS}ms ease-out forwards;
+                      @media (prefers-reduced-motion: reduce) {
+                        animation: none;
+                        opacity: 0;
+                      }
+                    `}
+                  />
+                ))}
+              </>
             ) : (
               <>
                 <img src={icon} width={14} height={14} alt="" />
@@ -259,7 +309,8 @@ const PlayerCell = ({
                 color: ${percentColor(now.percent)};
                 /* (hidden while KO'd, as Melee's own HUD does: the stock goes first, the percent
                    comes back as 0% on the revival platform; its room is kept, so nothing moves) */
-                visibility: ${now.ko ? "hidden" : "visible"};
+                opacity: ${now.ko ? 0 : 1};
+                transition: opacity 200ms ease;
               `}
             >
               {Math.floor(now.percent)}%
