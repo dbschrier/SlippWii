@@ -11,7 +11,7 @@ describe("codes", () => {
     expect(code.startsWith("SWS1.")).toBe(true);
     expect(code.length).toBeLessThan(SDP.length);
     expect(code).toMatch(/^[A-Za-z0-9._-]+$/); // (pastes anywhere)
-    expect(await decodeCode("share", code)).toEqual({ type: "offer", sdp: SDP });
+    expect(await decodeCode("share", code)).toEqual({ type: "offer", sdp: SDP, short: false });
   });
 
   it("tolerates spaces and line breaks a chat app added", async () => {

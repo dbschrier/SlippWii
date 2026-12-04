@@ -57,6 +57,32 @@ function delayLog(label: string) {
   };
 }
 
+/**
+ * How a connection tried to go, for the log (kinds and states only: no addresses), e.g.
+ * "here host 2, srflx 1; friend srflx 1; pairs failed 3, in-progress 1"
+ */
+async function iceSummary(pc: RTCPeerConnection): Promise<string> {
+  const count = (m: Map<string, number>) => [...m].map(([k, n]) => `${k} ${n}`).join(", ") || "none";
+  const local = new Map<string, number>();
+  const remote = new Map<string, number>();
+  const pairs = new Map<string, number>();
+  try {
+    (await pc.getStats()).forEach((r: any) => {
+      const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
+      if (r.type === "local-candidate") {
+        bump(local, `${r.candidateType}/${r.protocol}`);
+      } else if (r.type === "remote-candidate") {
+        bump(remote, `${r.candidateType}/${r.protocol}`);
+      } else if (r.type === "candidate-pair") {
+        bump(pairs, r.state);
+      }
+    });
+  } catch {
+    return "no statistics";
+  }
+  return `here ${count(local)}; friend ${count(remote)}; pairs ${count(pairs)}`;
+}
+
 /** The newest frame of a game file here (null: no game in it yet, or it ended) */
 async function newestFrame(file: string | null | undefined): Promise<number | null> {
   if (!file) {
@@ -222,7 +248,9 @@ export async function startShare(ip: string, wiiName: string): Promise<void> {
     }
   };
   pc.onconnectionstatechange = () => {
+    log.info(`share ${wiiName}: connection ${pc.connectionState}`);
     if (pc.connectionState === "failed") {
+      void iceSummary(pc).then((s) => log.warn(`share ${wiiName}: couldn't connect (${s})`));
       setShare(ip, { stage: "failed", reason: unreachable });
     }
   };
@@ -243,6 +271,7 @@ export async function startShare(ip: string, wiiName: string): Promise<void> {
   await pc.setLocalDescription(await pc.createOffer());
   await gathered(pc);
   const code = await encodeCode("share", pc.localDescription!, wiiName);
+  log.info(`share ${wiiName}: invite made (${code.slice(0, 4)}, ${code.length} characters)`);
   noticed.add(code);
   await navigator.clipboard.writeText(code).catch(() => undefined);
   setShare(ip, { stage: "code", code });
@@ -257,9 +286,14 @@ export async function acceptJoinCode(ip: string, joinCode: string): Promise<void
   }
   // (a reply for a connection already answered: a second paste, or one noticed twice: nothing to do)
   if (session.pc.signalingState !== "have-local-offer") {
+    log.info(`share: a reply again, for a connection already answered (${session.pc.connectionState}): not used`);
     return;
   }
-  const answer = await decodeCode("join", joinCode);
+  const answer = await decodeCode("join", joinCode).catch((err) => {
+    log.warn(`share: a reply that couldn't be read (${err instanceof Error ? err.message : err})`);
+    throw err;
+  });
+  log.info(`share: reply read (${answer.short ? "short" : "long"} form)`);
   setShare(ip, { stage: "connecting" });
   await session.pc.setRemoteDescription(answer);
 }
@@ -282,7 +316,11 @@ export async function watchFriend(): Promise<void> {
 /** Joins with a friend's Share code: the Join code to send back is in the store when ready */
 export async function startJoin(shareCode: string): Promise<void> {
   stopJoin();
-  const offer = await decodeCode("share", shareCode);
+  const offer = await decodeCode("share", shareCode).catch((err) => {
+    log.warn(`spectate: an invite that couldn't be read (${err instanceof Error ? err.message : err})`);
+    throw err;
+  });
+  log.info(`spectate ${offer.name ?? "a friend's Wii"}: invite read (${offer.short ? "short" : "long"} form)`);
   const pc = new RTCPeerConnection({ iceServers: ICE });
   const share = window.electron.share;
   // (the invite names the Wii; the friend's hello confirms it once connected)
@@ -379,6 +417,10 @@ export async function startJoin(shareCode: string): Promise<void> {
   };
 
   pc.onconnectionstatechange = () => {
+    log.info(`spectate ${offer.name ?? "a friend's Wii"}: connection ${pc.connectionState}`);
+    if (pc.connectionState === "failed") {
+      void iceSummary(pc).then((s) => log.warn(`spectate ${offer.name ?? "a friend's Wii"}: couldn't connect (${s})`));
+    }
     if (pc.connectionState === "connecting") {
       setJoin({ stage: "connecting" });
     } else if (pc.connectionState === "failed") {
@@ -409,7 +451,9 @@ export async function startJoin(shareCode: string): Promise<void> {
   await pc.setRemoteDescription(offer);
   await pc.setLocalDescription(await pc.createAnswer());
   await gathered(pc);
-  const reply = await encodeCode("join", pc.localDescription!);
+  // (in the invite's own form: a long invite comes from a launcher that reads only long codes)
+  const reply = await encodeCode("join", pc.localDescription!, undefined, !offer.short);
+  log.info(`spectate ${offer.name ?? "a friend's Wii"}: reply made (${reply.slice(0, 4)}, ${reply.length} characters)`);
   noticed.add(reply);
   await navigator.clipboard.writeText(reply).catch(() => undefined);
   setJoin({ stage: "code", code: reply });

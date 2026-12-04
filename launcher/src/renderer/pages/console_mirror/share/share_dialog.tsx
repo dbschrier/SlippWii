@@ -41,10 +41,10 @@ export const ShareDialog = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const connect = async () => {
+  const connect = async (code = reply) => {
     setError(null);
     try {
-      await acceptJoinCode(ip, reply);
+      await acceptJoinCode(ip, code);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -75,15 +75,15 @@ export const ShareDialog = ({
                   {state?.stage === "code" ? "Invite copied. Send it to your friend." : "Making your invite..."}
                 </StepLine>
                 {state?.stage === "code" ? <CodeToSend code={state.code} /> : <LinearProgress />}
-                <StepLine n={2}>When they send a reply, copy it. You're connected.</StepLine>
+                <StepLine n={2}>Copy the reply they send back, then press Paste.</StepLine>
                 {state?.stage === "connecting" ? (
                   <LinearProgress />
                 ) : (
                   <CodeToPaste
-                    label="Or paste the reply here"
+                    label="Their reply (it starts with SWJ)"
                     value={reply}
                     onChange={setReply}
-                    onSubmit={() => void connect()}
+                    onSubmit={(code) => void connect(code)}
                     submitLabel="Connect"
                   />
                 )}

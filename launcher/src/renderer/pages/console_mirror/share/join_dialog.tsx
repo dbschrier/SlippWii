@@ -95,12 +95,12 @@ export const JoinDialog = () => {
               </>
             ) : (
               <>
-                <StepLine>Copy the invite your friend sent, or paste it here</StepLine>
+                <StepLine>Copy the invite your friend sent, then press Paste.</StepLine>
                 <CodeToPaste
-                  label="Invite"
+                  label="Their invite (it starts with SWS)"
                   value={invite}
                   onChange={setInvite}
-                  onSubmit={() => void spectate()}
+                  onSubmit={(code) => void spectate(code)}
                   submitLabel="Spectate"
                   busy={busy}
                 />

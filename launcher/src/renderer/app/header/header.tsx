@@ -101,7 +101,21 @@ const CheckForUpdatesButton = () => {
         onClick={checkForUpdatesHandler}
         disabled={checkingForUpdates}
       >
-        <img src={slippiLogo} width="96px" />
+        {/* (the version under the logo, always: which launcher this is, at a glance) */}
+        <span style={{ display: "flex", flexDirection: "column", alignItems: "center", lineHeight: 1 }}>
+          <img src={slippiLogo} width="96px" />
+          <span
+            style={{
+              marginTop: 3,
+              fontSize: 11,
+              letterSpacing: 0.4,
+              color: "rgba(255, 255, 255, 0.55)",
+              textTransform: "none",
+            }}
+          >
+            {__VERSION__}
+          </span>
+        </span>
       </Button>
     </Tooltip>
   );

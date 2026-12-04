@@ -82,4 +82,33 @@ describe("compact SDP", () => {
     const code = await encodeCode("share", { type: "offer", sdp: OFFER });
     await expect(decodeCode("share", code.slice(0, code.length - 8))).rejects.toThrow(/incomplete/);
   });
+
+  it("finds the code in whatever a chat app copied around it", async () => {
+    const code = await encodeCode("share", { type: "offer", sdp: OFFER }, "StationWii");
+    const long = await encodeCode("share", { type: "offer", sdp: OFFER }, "StationWii", true);
+    const broken = (c: string) => c.slice(0, 40) + "\n" + c.slice(40, 90) + "\r\n" + c.slice(90);
+    for (const c of [code, long]) {
+      for (const text of [
+        c,
+        `  ${c}  `,
+        `here's my code: ${c}`,
+        "`" + c + "`",
+        `"${c}"`,
+        `${c} thanks!`,
+        `${c}\nlet me know when you're in`,
+        broken(c),
+        `ok:\n${broken(c)}\nthanks`,
+      ]) {
+        const got = await decodeCode("share", text);
+        expect(got.name).toBe("StationWii");
+        expect(got.short).toBe(c === code);
+      }
+    }
+  });
+
+  it("says when a code of the other kind, or none, was pasted", async () => {
+    const reply = await encodeCode("join", { type: "answer", sdp: OFFER.replace("actpass", "active") });
+    await expect(decodeCode("share", reply)).rejects.toThrow(/reply, not an invite/);
+    await expect(decodeCode("join", "hello")).rejects.toThrow(/No reply in that/);
+  });
 });

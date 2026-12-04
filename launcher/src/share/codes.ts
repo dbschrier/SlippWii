@@ -14,10 +14,40 @@ export type CodeKind = "share" | "join";
 const LONG: Record<CodeKind, string> = { share: "SWS1.", join: "SWJ1." };
 const SHORT: Record<CodeKind, string> = { share: "SWS2.", join: "SWJ2." };
 
-/** Which kind of code a copied text is, if it is one of ours */
+/**
+ * Which kind of code a copied text holds, if one of ours is anywhere in it: a chat message may add
+ * words, quotes or backticks around the code, or break it across lines
+ */
 export function codeKindOf(text: string): CodeKind | null {
-  const t = text.trim();
-  return /^SWS[12]\./.test(t) ? "share" : /^SWJ[12]\./.test(t) ? "join" : null;
+  const m = /SW([SJ])[12]\./.exec(text);
+  return m ? (m[1] === "S" ? "share" : "join") : null;
+}
+
+/**
+ * The code itself, from a text that holds it: the possible ways the pieces after its start join up
+ * (a chat app may have broken it across lines, and words may follow it), longest first. The one
+ * that reads whole is the code (a short code checks its own length; a long one its compression).
+ */
+function codeCandidates(kind: CodeKind, text: string): string[] {
+  const at = text.search(kind === "share" ? /SWS[12]\./ : /SWJ[12]\./);
+  if (at < 0) {
+    return [];
+  }
+  const pieces = text.slice(at).split(/\s+/).slice(0, 40);
+  const out: string[] = [];
+  let joined = "";
+  for (const piece of pieces) {
+    const clean = /^[A-Za-z0-9_.-]*/.exec(piece)![0];
+    if (!clean) {
+      break;
+    }
+    joined += clean;
+    out.push(joined);
+    if (clean.length < piece.length) {
+      break; // (a quote, a backtick, a comma: the code ends there)
+    }
+  }
+  return out.reverse();
 }
 
 async function pipe(data: Uint8Array, stream: CompressionStream | DecompressionStream): Promise<Uint8Array> {
@@ -36,13 +66,17 @@ const unb64url = (s: string) => {
   return Uint8Array.from(b, (c) => c.charCodeAt(0));
 };
 
-/** `name`: the Wii's, in an invite, so the friend's launcher can ask "Watch SchrierWII?" */
+/**
+ * `name`: the Wii's, in an invite, so the friend's launcher can ask "Watch SchrierWII?".
+ * `long`: the long form, for a friend whose launcher reads only that (it sent a long invite: 1.0.0)
+ */
 export async function encodeCode(
   kind: CodeKind,
   description: { type: string; sdp: string },
   name?: string,
+  long = false,
 ): Promise<string> {
-  const short = packSdp(description.sdp, name);
+  const short = long ? null : packSdp(description.sdp, name);
   if (short) {
     return SHORT[kind] + b64url(short);
   }
@@ -53,9 +87,35 @@ export async function encodeCode(
 /** A code back into a connection description; throws on a code of the other kind or a damaged one */
 export async function decodeCode(
   kind: CodeKind,
-  code: string,
-): Promise<{ type: RTCSdpType; sdp: string; name?: string }> {
-  const trimmed = code.replace(/\s+/g, "");
+  text: string,
+): Promise<{ type: RTCSdpType; sdp: string; name?: string; short: boolean }> {
+  const candidates = codeCandidates(kind, text);
+  if (!candidates.length) {
+    const other = codeKindOf(text);
+    throw new Error(
+      other
+        ? kind === "share"
+          ? "That's a reply, not an invite: paste the invite your friend sent"
+          : "That's an invite, not a reply: paste the reply your friend sent back"
+        : kind === "share"
+        ? "No invite in that: copy the whole code your friend sent (it starts with SWS)"
+        : "No reply in that: copy the whole code your friend sent back (it starts with SWJ)",
+    );
+  }
+  for (const code of candidates) {
+    try {
+      return await readCode(kind, code);
+    } catch {
+      // (not this join of the pieces: the next, shorter one)
+    }
+  }
+  throw new Error("That code is incomplete or damaged: copy it again, whole");
+}
+
+async function readCode(
+  kind: CodeKind,
+  trimmed: string,
+): Promise<{ type: RTCSdpType; sdp: string; name?: string; short: boolean }> {
   const short = trimmed.startsWith(SHORT[kind]);
   if (!short && !trimmed.startsWith(LONG[kind])) {
     throw new Error(kind === "share" ? "That is not an invite" : "That is not a reply");
@@ -67,12 +127,15 @@ export async function decodeCode(
       const type = kind === "share" ? "offer" : "answer";
       const { sdp, name } = unpackSdp(unb64url(trimmed.slice(SHORT[kind].length)), type);
       const n = clean(name);
-      return { type, sdp, ...(n ? { name: n } : {}) };
+      return { type, sdp, short: true, ...(n ? { name: n } : {}) };
     }
     const raw = await pipe(unb64url(trimmed.slice(LONG[kind].length)), new DecompressionStream("deflate-raw"));
     const { t, s, n } = JSON.parse(new TextDecoder().decode(raw));
+    if (typeof s !== "string" || (t !== "offer" && t !== "answer")) {
+      throw new Error("not a description");
+    }
     const name = clean(n);
-    return { type: t, sdp: s, ...(name ? { name } : {}) };
+    return { type: t, sdp: s, short: false, ...(name ? { name } : {}) };
   } catch {
     throw new Error("That code is incomplete or damaged: copy it again, whole");
   }

@@ -67,7 +67,11 @@ export const SmoothHeight = ({ ms = 220, children }: React.PropsWithChildren<{ m
         }
       `}
     >
-      <div ref={inner}>{children}</div>
+      {/* (flow-root: the margins of what is inside count in its height; without it the first and
+          last children's margins fell outside it, and the bottom of the content was cut off) */}
+      <div ref={inner} style={{ display: "flow-root" }}>
+        {children}
+      </div>
     </div>
   );
 };
