@@ -17,6 +17,7 @@ import { useNavigate } from "react-router-dom";
 
 import { Bubbles } from "@/components/bubbles";
 import { LightRays } from "@/components/light_rays";
+import { PageSlide } from "@/components/motion";
 import { StatusPill } from "@/components/status_pill";
 import { useMousetrap } from "@/lib/hooks/use_mousetrap";
 import { useIsoPath } from "@/lib/hooks/use_settings";
@@ -488,36 +489,8 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
     }
   };
 
-  // Moving on by itself, only when what a step waits for arrives while the person is looking at it
-  // (a card plugged in on "Plug in your SD card"). A step that is already done when one arrives on
-  // it, a re-visit or a step gone back to, stays and waits for Next: nothing is skipped unseen. The
-  // welcome never moves on by itself.
-  const stepDone = (s: Step): boolean =>
-    s === Step.MELEE
-      ? !!isoPath
-      : s === Step.CARD
-      ? !!card &&
-        cards?.length === 1 &&
-        (!card.fileSystem || FAT.test(card.fileSystem)) &&
-        // (on by itself only once the check found nothing to fix: else it stays, to be read)
-        !!checkHere?.items &&
-        !checkHere.items.some((i) => i.status === "problem")
-      : s === Step.SET_UP
-      ? !!card && !!latest && !result && !needsInstall && (!account || accountThere)
-      : false;
-  const doneOnArrival = React.useRef<{ step: Step; done: boolean } | null>(null);
-  if (doneOnArrival.current?.step !== step) {
-    doneOnArrival.current = { step, done: stepDone(step) };
-  }
+  // Steps change only with Next and Back: nothing moves on by itself
   const back = () => setStep(step - 1);
-  React.useEffect(() => {
-    if (busy || step === Step.ACCOUNT || step === Step.DONE || doneOnArrival.current?.done || !stepDone(step)) {
-      return;
-    }
-    const timer = setTimeout(() => setStep(step + 1), 700);
-    return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, accounts, card, cards, latest, result, needsInstall, account, accountThere, busy]);
   // A card taken out before the install: back to waiting for one
   React.useEffect(() => {
     if (step === Step.SET_UP && !card && !busy && !result && cards) {
@@ -532,8 +505,8 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
     (step === Step.CARD && !!card && (!card.fileSystem || FAT.test(card.fileSystem))) ||
     (step === Step.SET_UP && !!result);
 
-  const content = () => {
-    switch (step) {
+  const content = (s: Step) => {
+    switch (s) {
       case Step.ACCOUNT:
         return (
           <StepContainer>
@@ -644,7 +617,7 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
         );
       case Step.SET_UP:
       default: {
-        const done = step === Step.DONE;
+        const done = s === Step.DONE;
         // each tile's state: before, while it runs (from the progress), done
         const appPill = done
           ? result?.installed
@@ -863,15 +836,23 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
         style={{ overflowY: "auto", paddingBottom: "6vh" }}
       >
         <Panel>
-          <Typography variant="h4" sx={{ fontWeight: 600, mb: titles[step].sub ? 0.5 : 2.5, textAlign: "center" }}>
-            {titles[step].title}
-          </Typography>
-          {titles[step].sub && (
-            <Typography sx={{ color: "var(--text-secondary)", mb: 2.5, fontSize: 16, textAlign: "center" }}>
-              {titles[step].sub}
-            </Typography>
-          )}
-          {content()}
+          {/* (pages that slide: forward out to the left and in from the right, Back the other way) */}
+          <PageSlide
+            page={step}
+            render={(s) => (
+              <>
+                <Typography variant="h4" sx={{ fontWeight: 600, mb: titles[s].sub ? 0.5 : 2.5, textAlign: "center" }}>
+                  {titles[s].title}
+                </Typography>
+                {titles[s].sub && (
+                  <Typography sx={{ color: "var(--text-secondary)", mb: 2.5, fontSize: 16, textAlign: "center" }}>
+                    {titles[s].sub}
+                  </Typography>
+                )}
+                {content(s)}
+              </>
+            )}
+          />
           <SetupNav
             steps={5}
             active={step}

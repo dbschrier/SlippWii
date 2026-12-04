@@ -1,11 +1,12 @@
 import type { DiscoveredConsoleInfo } from "@console/types";
-import { SectionLabel, SpectatingCard } from "./share/spectating_card";
+import { SpectatingCard } from "./share/spectating_card";
 import { ConnectionStatus } from "@console/types";
 import { css } from "@emotion/react";
 import styled from "@emotion/styled";
 import AddIcon from "@mui/icons-material/Add";
 import LiveTvIcon from "@mui/icons-material/LiveTv";
 import type { StoredConnection } from "@settings/types";
+import Collapse from "@mui/material/Collapse";
 import React from "react";
 
 import { DualPane } from "@/components/dual_pane";
@@ -131,7 +132,10 @@ export const ConsoleMirror = React.memo(() => {
               </div>
               <SpectatingCard />
               {/* (the same gap under the buttons with or without the group labels) */}
-              {spectating ? <SectionLabel>Your Wiis</SectionLabel> : <div style={{ height: 20 }} />}
+              {/* (the same gap under the buttons when there is no Spectating group; it gives way as one opens) */}
+              <Collapse in={!spectating} timeout={300}>
+                <div style={{ height: 20 }} />
+              </Collapse>
               <SavedConnectionsList
                 availableConsoles={availableConsoles}
                 onEdit={(conn) => {

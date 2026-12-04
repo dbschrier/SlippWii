@@ -10,6 +10,7 @@ import ListItemText from "@mui/material/ListItemText";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Tooltip from "@mui/material/Tooltip";
+import Collapse from "@mui/material/Collapse";
 import React from "react";
 
 import { StatusPill } from "@/components/status_pill";
@@ -38,11 +39,42 @@ export const SectionLabel = ({ children }: React.PropsWithChildren) => (
  * with Watch (Dolphin, now and each game after), Stop, and ... (details). Only while spectating.
  */
 export const SpectatingCard = () => {
-  const join = useShareStore((s) => s.join);
+  const current = useShareStore((s) => s.join);
   const [menu, setMenu] = React.useState<HTMLElement | null>(null);
-  if (join?.stage !== "watching") {
-    return null;
+  const watching = current?.stage === "watching";
+  // (the last one watched: still drawn while the card eases closed)
+  const last = React.useRef<Extract<typeof current, { stage: "watching" }> | null>(null);
+  if (current?.stage === "watching") {
+    last.current = current;
   }
+  const join = last.current;
+  return (
+    <Collapse in={watching} timeout={300} unmountOnExit={true} onExited={() => (last.current = null)}>
+      {join && (
+        <div
+          css={css`
+            transition: opacity 300ms ease;
+            opacity: ${watching ? 1 : 0};
+          `}
+        >
+          <SpectatingBody join={join} menu={menu} setMenu={setMenu} />
+          {/* (over the Wiis below, only while there is a Spectating group above them) */}
+          <SectionLabel>Your Wiis</SectionLabel>
+        </div>
+      )}
+    </Collapse>
+  );
+};
+
+const SpectatingBody = ({
+  join,
+  menu,
+  setMenu,
+}: {
+  join: { wii: string; file?: string; game?: string };
+  menu: HTMLElement | null;
+  setMenu: (el: HTMLElement | null) => void;
+}) => {
   return (
     <>
       <SectionLabel>Spectating</SectionLabel>

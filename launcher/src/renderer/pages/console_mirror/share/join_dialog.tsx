@@ -4,6 +4,8 @@ import DialogContent from "@mui/material/DialogContent";
 import LinearProgress from "@mui/material/LinearProgress";
 import React from "react";
 
+import { EnterFade, SmoothHeight } from "@/components/motion";
+
 import { closeJoinPanel, startJoin, stopJoin, useShareStore } from "@/lib/share/sessions";
 
 import { CodeToPaste, CodeToSend, StepLine } from "./code_box";
@@ -50,45 +52,62 @@ export const JoinDialog = () => {
           {wii ? `${wii}'s games, live, in Dolphin.` : "Mirror a friend's Wii live, from anywhere."}
         </div>
 
-        {state?.stage === "watching" ? (
-          <Done>
-            {state.game
-              ? `Mirroring ${state.wii}.`
-              : `Connected to ${state.wii}. Watch opens Dolphin once their next game starts.`}
-          </Done>
-        ) : state?.stage === "failed" ? (
-          <div css={warnCss}>{state.reason}</div>
-        ) : state ? (
-          <>
-            <StepLine n={2}>
-              {state.stage === "code"
-                ? `Reply copied. Send it back to ${wii ?? "your friend"}.`
-                : "Making your reply..."}
-            </StepLine>
-            {state.stage === "code" ? <CodeToSend code={state.code} /> : <LinearProgress />}
-          </>
-        ) : fromInvite ? (
-          <>
-            <StepLine n={1}>
-              {wii ? `${wii} shared their Wii with you.` : "A friend shared their Wii with you."}
-            </StepLine>
-            <Button variant="contained" size="large" disabled={busy} onClick={() => void spectate()}>
-              Spectate
-            </Button>
-          </>
-        ) : (
-          <>
-            <StepLine>Copy the invite your friend sent, or paste it here</StepLine>
-            <CodeToPaste
-              label="Invite"
-              value={invite}
-              onChange={setInvite}
-              onSubmit={() => void spectate()}
-              submitLabel="Spectate"
-              busy={busy}
-            />
-          </>
-        )}
+        {/* (each stage fades in, and the dialog's height eases to it) */}
+        <SmoothHeight>
+          <EnterFade
+            key={
+              state?.stage === "watching"
+                ? "watching"
+                : state?.stage === "failed"
+                ? "failed"
+                : state
+                ? "reply"
+                : fromInvite
+                ? "invite"
+                : "paste"
+            }
+          >
+            {state?.stage === "watching" ? (
+              <Done>
+                {state.game
+                  ? `Mirroring ${state.wii}.`
+                  : `Connected to ${state.wii}. Watch opens Dolphin once their next game starts.`}
+              </Done>
+            ) : state?.stage === "failed" ? (
+              <div css={warnCss}>{state.reason}</div>
+            ) : state ? (
+              <>
+                <StepLine n={2}>
+                  {state.stage === "code"
+                    ? `Reply copied. Send it back to ${wii ?? "your friend"}.`
+                    : "Making your reply..."}
+                </StepLine>
+                {state.stage === "code" ? <CodeToSend code={state.code} /> : <LinearProgress />}
+              </>
+            ) : fromInvite ? (
+              <>
+                <StepLine n={1}>
+                  {wii ? `${wii} shared their Wii with you.` : "A friend shared their Wii with you."}
+                </StepLine>
+                <Button variant="contained" size="large" disabled={busy} onClick={() => void spectate()}>
+                  Spectate
+                </Button>
+              </>
+            ) : (
+              <>
+                <StepLine>Copy the invite your friend sent, or paste it here</StepLine>
+                <CodeToPaste
+                  label="Invite"
+                  value={invite}
+                  onChange={setInvite}
+                  onSubmit={() => void spectate()}
+                  submitLabel="Spectate"
+                  busy={busy}
+                />
+              </>
+            )}
+          </EnterFade>
+        </SmoothHeight>
         {error && <div css={warnCss}>{error}</div>}
         <div css={buttonsCss}>
           {state && (

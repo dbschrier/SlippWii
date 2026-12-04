@@ -212,7 +212,8 @@ export async function startJoin(shareCode: string): Promise<void> {
   const offer = await decodeCode("share", shareCode);
   const pc = new RTCPeerConnection({ iceServers: ICE });
   const share = window.electron.share;
-  let wii = "a friend's Wii";
+  // (the invite names the Wii; the friend's hello confirms it once connected)
+  let wii = offer.name ?? "a friend's Wii";
   let file: string | null = null;
   // (Dolphin opens only when the spectator presses Watch; after that, it follows each game)
   let wantsDolphin = false;
