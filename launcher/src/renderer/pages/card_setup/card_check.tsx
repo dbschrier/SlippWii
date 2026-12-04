@@ -49,7 +49,7 @@ export const CardCheck = ({ items, error }: { items: CheckItem[] | null; error?:
           color: var(--text-dim);
         `}
       >
-        <span>Card Check</span>
+        <span>Drive Check</span>
         <span
           css={css`
             text-transform: none;

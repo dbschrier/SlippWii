@@ -144,7 +144,7 @@ export default function setupCardSetupIpc() {
         throw new Error(
           `SlippWii was written, but ${bad.length} of ${back.total} files did not read back the same (${bad
             .slice(0, 3)
-            .join(", ")}). The card may be failing: try again, or another card.`,
+            .join(", ")}). The drive may be failing: try again, or another SD card or USB drive.`,
         );
       }
       result.verified = back.total;

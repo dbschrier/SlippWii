@@ -145,6 +145,18 @@ describe("checkCard", () => {
     expect(items.map((i) => i.id)).toEqual(["fs", "slippwii", "melee", "space"]);
   });
 
+  it("exFAT can't hold SlippWii (the Homebrew Channel doesn't read it): a problem, with the way out", async () => {
+    const items = await checkCard({
+      root: card,
+      fileSystem: "exfat",
+      freeBytes: 8 * 1024 ** 3,
+      version: null,
+      zip: null,
+    });
+    expect(items[0]).toMatchObject({ id: "fs", status: "problem", title: "Formatted exFAT" });
+    expect(items[0].detail).toContain("FAT32");
+  });
+
   it("says plainly what it couldn't check, and what the Wii can't read", async () => {
     const items = await checkCard({
       root: card,

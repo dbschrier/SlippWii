@@ -481,7 +481,7 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
       setEjected(true);
       setCards(await setup.listCards());
     } catch {
-      setError("The card is still in use by your computer. Close anything showing it, then try again.");
+      setError("The drive is still in use by your computer. Close anything showing it, then try again.");
     } finally {
       setEjecting(false);
     }
@@ -609,12 +609,11 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
             {cards === null || cards.length === 0 ? (
               <Waiting
                 icon={<SdCardOutlinedIcon />}
-                label="Waiting for an SD card..."
-                hint="Card reader or USB adapter"
+                label="Waiting for an SD card or USB drive..."
+                hint="In a card reader or a USB port"
               />
             ) : (
               cards.map((c) => {
-                const fat = !c.fileSystem || FAT.test(c.fileSystem);
                 return (
                   <Tile
                     key={c.root}
@@ -622,7 +621,7 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
                     title={c.label}
                     pill={{
                       kind: c.contents.slippwiiVersion ? "connected" : "ready",
-                      label: c.contents.slippwiiVersion ? `SlippWii ${c.contents.slippwiiVersion}` : "Empty",
+                      label: c.contents.slippwiiVersion ? `SlippWii ${c.contents.slippwiiVersion}` : "No SlippWii",
                     }}
                     selected={c.root === root}
                     onClick={() => setRoot(c.root)}
@@ -635,16 +634,6 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
                     {size(c.freeBytes)} free of {size(c.totalBytes)}
                     {c.contents.accounts.length ? ` · ${c.contents.accounts.join(", ")}` : ""}
                     {c.contents.replays ? ` · ${c.contents.replays} replays` : ""}
-                    {!fat && (
-                      <div
-                        css={css`
-                          margin-top: 6px;
-                          color: #f2994a;
-                        `}
-                      >
-                        Formatted {c.fileSystem}: a Wii needs FAT32. Format the card as FAT32 first.
-                      </div>
-                    )}
                   </Tile>
                 );
               })
@@ -679,7 +668,7 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
         const accountPill = done
           ? {
               kind: "connected" as const,
-              label: !result?.account ? "On the card" : result.account.signedIn ? "Signed in" : "Saved",
+              label: !result?.account ? "On the drive" : result.account.signedIn ? "Signed in" : "Saved",
             }
           : busy && progress?.step === "account"
           ? { kind: "live" as const, label: "Adding" }
@@ -689,7 +678,7 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
             {!card && !done ? (
               <Waiting
                 icon={<SdCardOutlinedIcon />}
-                label="The card was taken out"
+                label="The drive was taken out"
                 hint="Go back and plug it in again"
               />
             ) : (
@@ -728,7 +717,7 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
                         color: #f2994a;
                       `}
                     >
-                      Not enough free space on the card
+                      Not enough free space on this drive
                     </div>
                   )}
                 </Tile>
@@ -763,7 +752,8 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
                       title="Melee"
                       pill={{ kind: "offline", label: "Optional here" }}
                     >
-                      On your USB drive is fine. Or add your NTSC 1.02 disc image to this card&apos;s games folder.
+                      On this drive or another SD card or USB drive in the Wii. Add your NTSC 1.02 disc image to its
+                      games folder.
                     </Tile>
                   )
                 )}
@@ -788,7 +778,7 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
                           disabled={ejecting}
                           onClick={() => void eject()}
                         >
-                          {ejecting ? "Ejecting..." : "Eject card"}
+                          {ejecting ? "Ejecting..." : "Eject"}
                         </Button>
                       )}
                       <Button
@@ -831,13 +821,18 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
   const titles: Record<Step, { title: string; sub?: string }> = {
     [Step.ACCOUNT]: { title: "Welcome to SlippWii", sub: "Set up your Wii for Slippi Online." },
     [Step.MELEE]: { title: "Melee on this computer", sub: "For watching your Wii's games here." },
-    [Step.CARD]: { title: cards?.length ? "Your SD card" : "Plug in your SD card" },
+    [Step.CARD]: {
+      title: cards?.length ? "Your SD card or USB drive" : "Plug in a drive",
+      sub: cards?.length
+        ? "Either works. SlippWii checks it's ready for the Wii."
+        : "An SD card or a USB drive. Either works: SlippWii checks it's ready for the Wii.",
+    },
     [Step.SET_UP]: { title: "Install" },
     [Step.DONE]: {
-      title: result ? "You're all set" : "This card is ready",
+      title: result ? "You're all set" : "This drive is ready",
       sub: ejected
-        ? "You can take the card out. Put it in your Wii and open SlippWii."
-        : "Eject the card, put it in your Wii and open SlippWii.",
+        ? "You can take it out. Put it in your Wii and open SlippWii."
+        : "Eject it, put it in your Wii and open SlippWii.",
     },
   };
 

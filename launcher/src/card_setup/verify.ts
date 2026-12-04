@@ -217,12 +217,13 @@ export async function checkCard({ root, fileSystem, freeBytes, version, zip }: C
     const fat = fileSystem && /16/.test(fileSystem) ? "FAT16" : /32/.test(fileSystem ?? "") ? "FAT32" : "FAT";
     items.push({ id: "fs", status: "ok", title: `Formatted ${fat}, which the Wii reads` });
   } else if (EXFAT.test(fileSystem)) {
+    // (Nintendont reads exFAT, the Homebrew Channel doesn't: SlippWii can't be started from it)
     items.push({
       id: "fs",
-      status: "warn",
+      status: "problem",
       title: "Formatted exFAT",
       detail:
-        "Nintendont reads it, but the Homebrew Channel can't start SlippWii from it. Fine for a games-only USB drive.",
+        "The Homebrew Channel can't start SlippWii from exFAT: format it as FAT32 to set it up. A USB drive with only games on it can stay exFAT.",
     });
   } else {
     items.push({
@@ -240,14 +241,14 @@ export async function checkCard({ root, fileSystem, freeBytes, version, zip }: C
       id: "slippwii",
       status: "warn",
       title: "SlippWii's version can't be read",
-      detail: "apps/SlippWii/meta.xml is missing or changed. Setting up the card puts it back.",
+      detail: "apps/SlippWii/meta.xml is missing or changed. Repair puts it back.",
     });
   } else if (!zip) {
     items.push({
       id: "slippwii",
       status: "info",
       title: `SlippWii ${version}: files not checked`,
-      detail: "That release isn't saved on this computer. Updating the card checks every file.",
+      detail: "That release isn't saved on this computer. Updating SlippWii on it checks every file.",
     });
   } else {
     const c = await compareRelease(zip, root);
@@ -260,7 +261,7 @@ export async function checkCard({ root, fileSystem, freeBytes, version, zip }: C
             title: `${bad.length} of ${c.total} SlippWii ${version} files ${
               c.changed.length ? "changed or missing" : "missing"
             }`,
-            detail: "Set up the card again to put them back. Your accounts, settings and replays are not touched.",
+            detail: "Repair puts them back. Your accounts, settings and replays are not touched.",
             files: bad,
           }
         : {
@@ -277,7 +278,7 @@ export async function checkCard({ root, fileSystem, freeBytes, version, zip }: C
       id: "interrupted",
       status: "warn",
       title: "An install stopped part way",
-      detail: "Set up the card again to finish it.",
+      detail: "Repair finishes it.",
       files: stopped,
     });
   }
