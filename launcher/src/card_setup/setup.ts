@@ -22,6 +22,7 @@ import { findMeleeIso, MELEE_EXTENSIONS } from "./melee_iso";
 import { installRelease, LATEST_MANIFEST_URL, readManifest, zipMatches } from "./release";
 import type { SetupProgress, SetupResult } from "./types";
 import { checkCard, compareRelease } from "./verify";
+import { cardWriteMessage } from "./card_write";
 
 const log = electronLog.scope("card_setup");
 
@@ -113,7 +114,29 @@ export default function setupCardSetupIpc() {
     return { version: m.version, notes: m.notes, sizeBytes: m.size };
   });
 
-  ipc_cardSetupRun.main!.handle(async ({ root, install, uid }) => {
+  ipc_cardSetupRun.main!.handle(async (args) => {
+    try {
+      return await setUp(args);
+    } catch (err) {
+      // (the card's own refusals, said plainly: card_write.ts; anything else as it is)
+      const c = (err as NodeJS.ErrnoException)?.code;
+      log.warn(`card setup on ${args.root} stopped: ${err instanceof Error ? err.message : String(err)}`);
+      if (c && ["EPERM", "EACCES", "EBUSY", "EROFS", "ENOSPC"].includes(c)) {
+        throw new Error(cardWriteMessage(err, (err as NodeJS.ErrnoException).path ?? args.root, args.root));
+      }
+      throw err;
+    }
+  });
+
+  const setUp = async ({
+    root,
+    install,
+    uid,
+  }: {
+    root: string;
+    install: boolean;
+    uid?: string;
+  }): Promise<SetupResult> => {
     const card = (await listCards()).find((c) => c.root === root);
     if (!card) {
       throw new Error("That card is no longer plugged in");
@@ -162,7 +185,7 @@ export default function setupCardSetupIpc() {
     }
     progress({ root, step: "done" });
     return result;
-  });
+  };
 
   /** this computer's copy of one SlippWii release, to check a card against: the launcher's own or one kept */
   const releaseZip = async (version: string): Promise<Buffer | null> => {

@@ -6,9 +6,9 @@
  * would install.
  */
 import crypto from "crypto";
-import fs from "fs";
 import path from "path";
 import yauzl from "yauzl";
+import { writeOver } from "./card_write";
 
 /**
  * Whose signed SlippWii releases are installed, each only from its own releases on GitHub: a key
@@ -204,11 +204,8 @@ export async function installRelease(
   const entries = (await zipEntries(zip)).filter((e) => releaseFileAllowed(e.name));
   let i = 0;
   for (const e of entries) {
-    const target = path.join(root, ...e.name.split("/"));
-    await fs.promises.mkdir(path.dirname(target), { recursive: true });
-    const tmp = target + ".new";
-    await fs.promises.writeFile(tmp, await e.read());
-    await fs.promises.rename(tmp, target);
+    // (whole or not at all, and through what Windows refuses at first: card_write.ts)
+    await writeOver(path.join(root, ...e.name.split("/")), await e.read(), root);
     onFile?.(e.name, ++i, entries.length);
   }
   return { written: entries.length };

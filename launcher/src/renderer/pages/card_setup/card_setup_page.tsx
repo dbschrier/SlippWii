@@ -464,7 +464,9 @@ export const CardSetupPage = React.memo(({ standalone = false }: { standalone?: 
         setEjecting(false);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      // (the error's own words: not Electron's "Error invoking remote method 'cardSetup_run': Error: ")
+      const words = err instanceof Error ? err.message : String(err);
+      setError(words.replace(/^Error invoking remote method '[^']*':\s*(Error:\s*)?/, ""));
     } finally {
       setBusy(false);
       setProgress(null);

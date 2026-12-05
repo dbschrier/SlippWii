@@ -17,6 +17,7 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { writeOver } from "./card_write";
 
 export type SlippiAccount = {
   /** where its user.json is on this computer */
@@ -153,7 +154,7 @@ export async function mergeHistory(json: string, target: string): Promise<number
     added++;
   }
   if (codes.length) {
-    await fs.promises.writeFile(target, historyBytes(codes));
+    await writeOver(target, historyBytes(codes), path.dirname(target));
   }
   return added;
 }
@@ -168,10 +169,10 @@ export type AddAccountResult = {
   unreadable: string[];
 };
 
-/** Writes `data` beside `target` and renames it over (a card pulled out midway keeps whole files) */
-async function writeWhole(target: string, data: Buffer) {
-  await fs.promises.writeFile(target + ".new", data);
-  await fs.promises.rename(target + ".new", target);
+/** Writes `data` beside `target` and renames it over (a card pulled out midway keeps whole files;
+ * through what Windows refuses at first: card_write.ts) */
+async function writeWhole(target: string, data: Buffer, card: string) {
+  await writeOver(target, data, card);
 }
 
 /** Puts `account` on the SlippWii card at `card`, as copy-account.ps1 does. */
@@ -196,7 +197,7 @@ export async function addAccountToCard(account: SlippiAccount, card: string): Pr
     }
   }
   const login = await fs.promises.readFile(account.path);
-  await writeWhole(path.join(saved, file), login);
+  await writeWhole(path.join(saved, file), login, card);
   const stem = file.slice(0, -5);
 
   // 2. Its codes: with the signed-in account's in slippwii/, else beside its file in accounts/
@@ -219,14 +220,14 @@ export async function addAccountToCard(account: SlippiAccount, card: string): Pr
 
   // 3. Signed in when nobody is (with its codes); its login refreshed when it already is
   if (signedIn || signIn) {
-    await writeWhole(user, login);
+    await writeWhole(user, login, card);
   }
   if (signIn) {
     for (const kind of ["direct", "teams"]) {
       const from = path.join(saved, `${stem}.${kind}.bin`);
       const to = path.join(slippwii, `${kind}-codes.bin`);
       if (fs.existsSync(from)) {
-        await writeWhole(to, await fs.promises.readFile(from));
+        await writeWhole(to, await fs.promises.readFile(from), card);
       } else {
         await fs.promises.rm(to, { force: true });
       }
