@@ -2,7 +2,7 @@
   "name": "slippwii-launcher",
   "productName": "SlippWii Launcher",
   "description": "Set up Wiis for Slippi Online, find them on the network, mirror and share their games, and manage their replays",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "main": "./dist/main/main.js",
   "author": {
     "name": "Jas Laferriere",
